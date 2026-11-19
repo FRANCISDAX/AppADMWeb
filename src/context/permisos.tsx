@@ -1,7 +1,7 @@
 import { doc, onSnapshot } from 'firebase/firestore'
 import * as React from 'react'
 import { useAuth } from '@/context/auth'
-import { permisosPorRol } from '@/constants/permisos'
+import { permisoEfectivo } from '@/constants/permisos'
 import { db } from '@/lib/firebase'
 
 type Permisos = Record<string, boolean>
@@ -102,12 +102,11 @@ export function PermisosProvider({ children }: { children: React.ReactNode }) {
   }, [user])
 
   const tienePermiso = React.useCallback((clave: string) => {
-    // Si el usuario tiene el permiso explícito (true), vale. Si está en false explícito, no.
-    // Si la clave NO está guardada (p. ej. permisos nuevos como 'estadisticas'), se usa
-    // el default del rol, para que ADMIN/GERENTE lo vean sin migración y no afecte a la app RN.
-    if (permisos[clave] === true) return true
-    if (permisos[clave] === false) return false
-    return permisosPorRol(rol || 'CAJERO')[clave] === true
+    // La regla vive en `constants/permisos.ts` (`permisoEfectivo`), espejo de `puede()` en
+    // `firestore.rules`: el permiso explícito manda y, si la clave no está guardada (un permiso nuevo,
+    // una ficha vieja), vale el default del rol. Una sola implementación para el contexto, la ficha de
+    // usuario y las alertas.
+    return permisoEfectivo(permisos, rol, clave)
   }, [permisos, rol])
 
   const value = React.useMemo(

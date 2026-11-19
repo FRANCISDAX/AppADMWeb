@@ -205,3 +205,37 @@ export const ROLES = ['ADMIN', 'GERENTE', 'CAJERO', 'VENDEDOR', 'ALMACEN', 'PERS
 export function permisosPorRol(rol: string): Record<string, boolean> {
   return { ...(PERMISOS_POR_ROL[rol] || PERMISOS_POR_ROL.CAJERO) }
 }
+
+/**
+ * **¿Tiene este usuario el permiso?** — la regla única, espejo de `puede()` en `firestore.rules`.
+ *
+ * 🔑 El permiso **explícito manda** (`true` o `false` guardados en `tblUsuarios/{uid}.permisos`) y,
+ * si la clave **no está guardada** (un permiso nuevo, o una ficha vieja), vale el **default del rol**.
+ * Estaba escrita a mano en tres lugares (el contexto, la ficha de usuario y la alerta de vendedores
+ * sin caja); tenerla en uno solo evita que la pantalla y el servicio digan cosas distintas.
+ */
+export function permisoEfectivo(
+  permisos: Record<string, boolean> | null | undefined,
+  rol: string | null | undefined,
+  clave: string
+): boolean {
+  const explicito = (permisos ?? {})[clave]
+  if (explicito === true) return true
+  if (explicito === false) return false
+  return permisosPorRol(rol || 'CAJERO')[clave] === true
+}
+
+/**
+ * **¿Esta ficha es la de un vendedor que manda a caja?** (`enviarACaja` sí y `cobrarVenta` no).
+ *
+ * ⚠️ Es por **permisos y no por rol**: el rol `PERSONALIZADO` existe y los permisos se pisan por
+ * usuario. Es la misma cuenta que usa el PDV para decidir si el botón grande es «Enviar a caja», así
+ * que un cajero que además vende (tiene `cobrarVenta`) **no** entra acá — y no se le pide caja para
+ * algo que hace en el mostrador.
+ */
+export function esVendedorDePedidos(
+  permisos: Record<string, boolean> | null | undefined,
+  rol: string | null | undefined
+): boolean {
+  return permisoEfectivo(permisos, rol, 'enviarACaja') && !permisoEfectivo(permisos, rol, 'cobrarVenta')
+}

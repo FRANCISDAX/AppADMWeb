@@ -24,6 +24,7 @@ import {
   X,
   ClipboardList,
   Gift,
+  TriangleAlert,
 } from 'lucide-react'
 import * as React from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -33,6 +34,8 @@ import { useAuth } from '@/context/auth'
 import { usePermisos } from '@/context/permisos'
 import { useNotifications } from '@/components/notifications'
 import { useConfiguracion } from '@/hooks/use-configuracion'
+import { useCaja } from '@/hooks/use-caja'
+import { revisionCajaPedido, debeAvisarCajaVendedor } from '@/lib/pedido-caja'
 import { useProductos, type Producto } from '@/hooks/use-productos'
 import { useCategorias } from '@/hooks/use-categorias'
 import { categoriasParaFiltros } from '@/services/categorias'
@@ -489,6 +492,18 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
   const accionDeVenta: 'pedido' | 'enviar' | 'cobrar' = pedidoActivo ? 'pedido' : esVendedor ? 'enviar' : 'cobrar'
   const textoAccionDeVenta =
     accionDeVenta === 'pedido' ? 'Cobrar pedido' : accionDeVenta === 'enviar' ? 'Enviar a caja' : 'Cobrar'
+  /**
+   * 🔑 **¿Puede esta persona mandar un pedido a caja?** Un pedido **siempre** lleva el código de su caja
+   * (`PED-C1-000123`), y ese código **es el id del documento** en `tblDocumentos`: sin caja no hay
+   * prefijo y dos cajas podrían pisarse un pedido. La regla es una sola (`lib/pedido-caja.ts`) y la
+   * comparte el servicio, que además la vuelve a validar al crear el pedido.
+   *
+   * ⚠️ El aviso **temprano** es solo para el vendedor (`esVendedor` = manda a caja y no cobra): al
+   * cajero que además vende no se le molesta, porque cobra en el mostrador y nunca crea pedidos.
+   */
+  const { caja: cajaDelUsuario, cargando: cargandoCaja } = useCaja(cajaId)
+  const revisionCaja = revisionCajaPedido({ cajaId, caja: cajaDelUsuario })
+  const avisarCajaVendedor = !cargandoCaja && debeAvisarCajaVendedor({ esVendedor, revision: revisionCaja })
   /**
    * El aviso de «no hay turno» **solo cuando de verdad frena**:
    * - al que **cobra** (cajero/gerencia) le frena no tener turno propio ⇒ aviso;
@@ -1850,6 +1865,22 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
               con ella el cobro). Sale de `lib/turno-limite.ts` y solo se dibuja cuando hay algo que decir. */}
           {!esVendedor && <AvisoLimiteTurno ventas={ventasTurno} className="mx-5 mt-3" />}
 
+          {/* 🔑 **Vendedor sin caja**: el aviso sale **acá arriba y al abrir**, no al final del carrito.
+              Un pedido sin caja no se puede numerar (`lib/pedido-caja.ts`), así que se avisa antes de
+              que arme la venta — enterarse después de cargar 12 productos es trabajo tirado. Solo se
+              le muestra al vendedor: el cajero que además vende nunca crea pedidos. */}
+          {avisarCajaVendedor && (
+            <div className="mx-5 mt-3 flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3">
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-destructive">
+                  {revisionCaja.motivo === 'sin-caja' ? 'No podés enviar pedidos: no tenés caja asignada' : 'No podés enviar pedidos con esta caja'}
+                </p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">{revisionCaja.mensaje}</p>
+              </div>
+            </div>
+          )}
+
           {/* 🔑 El latido del puente va **acá y no dentro del panel de avisos**, a propósito: el panel
               se oculta cuando no hay nada que mostrar, y el caso que más importa es justamente ese
               (panel vacío) — con el puente caído, «vacío» significa que **la plata entró y nadie se
@@ -2533,10 +2564,20 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
                 </Button>
               </>
             ) : accionDeVenta === 'enviar' ? (
-              <Button onClick={enviarACaja} disabled={allItems.length === 0 || cobrando || revisionDescuento.excede}>
-                {cobrando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                {cobrando ? 'Enviando…' : textoAccionDeVenta}
-              </Button>
+              <>
+                <Button
+                  onClick={enviarACaja}
+                  // Sin caja no hay número de pedido (`lib/pedido-caja.ts`): el botón se apaga, pero
+                  // **nunca en silencio** — el motivo va justo abajo.
+                  disabled={allItems.length === 0 || cobrando || revisionDescuento.excede || revisionCaja.bloquea}
+                >
+                  {cobrando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                  {cobrando ? 'Enviando…' : textoAccionDeVenta}
+                </Button>
+                {revisionCaja.bloquea && (
+                  <p className="col-span-2 text-[11px] font-semibold text-destructive">{revisionCaja.mensaje}</p>
+                )}
+              </>
             ) : (
               <Button onClick={cobrar} disabled={allItems.length === 0 || cobrando || revisionDescuento.excede || (!pagoCredito && !resumen.puedeCobrar)}>
                 {cobrando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}

@@ -16,6 +16,7 @@ import { useConfiguracion } from '@/hooks/use-configuracion'
 import { useProductos, type Producto } from '@/hooks/use-productos'
 import { AFECTACION_POR_DEFECTO, TIPO_AFECTACION } from '@/constants/tributario'
 import { CalculadoraPrecio } from '@/components/CalculadoraPrecio'
+import { ahorroDeImagen, bytesDeDataUrl, convieneRecodificar, esImagenPesada, formatoPeso, prepararDesdeDataUrl, prepararImagen } from '@/lib/imagen'
 import { AFECTACION_EXONERADO } from '@/lib/sunat-importes'
 import { db } from '@/lib/firebase'
 import { useCategorias } from '@/hooks/use-categorias'
@@ -82,35 +83,8 @@ function toForm(p: Producto): FormState {
   }
 }
 
-// Lee un archivo de imagen y lo convierte a data-URL JPEG (cuadrado, máx 600px,
-// calidad 0.75) — igual criterio que la app RN (calidad 0.5 + recorte 1:1).
-function readImageAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onerror = () => reject(new Error('No se pudo leer la imagen'))
-    reader.onload = () => {
-      const img = new Image()
-      img.onload = () => {
-        const MAX = 600
-        const min = Math.min(img.width, img.height)
-        const size = Math.min(MAX, min)
-        const canvas = document.createElement('canvas')
-        canvas.width = size
-        canvas.height = size
-        const ctx = canvas.getContext('2d')
-        if (!ctx) return reject(new Error('Canvas no disponible'))
-        // recorte cuadrado centrado
-        const sx = (img.width - min) / 2
-        const sy = (img.height - min) / 2
-        ctx.drawImage(img, sx, sy, min, min, 0, 0, size, size)
-        resolve(canvas.toDataURL('image/jpeg', 0.75))
-      }
-      img.onerror = () => reject(new Error('Imagen inválida'))
-      img.src = reader.result as string
-    }
-    reader.readAsDataURL(file)
-  })
-}
+// La imagen del producto: recorte cuadrado + recodificación — **regla única en `lib/imagen.ts`**
+// (antes había una copia acá y otra en Configuración, y las dos codificaban JPEG).
 
 export function Inventario() {
   const { productos, loading, error } = useProductos()
@@ -665,6 +639,25 @@ export function Inventario() {
     const err = validar()
     if (err) return setToast('⚠️ ' + err)
     setSaving(true)
+    // 🔑 **La foto se ajusta TAMBIÉN al guardar** (no sólo al elegir un archivo nuevo): los productos
+    // que ya tenían una foto de 1800×1800 (las que subió la app móvil) se quedaban pesados para
+    // siempre al editarles otra cosa. Si la foto guardada supera el peso recomendado, se recodifica
+    // acá. ⚠️ **Nunca bloquea el guardado**: si el navegador no puede procesarla, se guarda la que
+    // había y el producto se guarda igual (una foto no puede impedir cargar un producto).
+    let imagen = form.imagen
+    let fotoReducida = ''
+    if (convieneRecodificar(imagen)) {
+      const antes = bytesDeDataUrl(imagen)
+      try {
+        const r = await prepararDesdeDataUrl(imagen)
+        if (r.bytes > 0 && r.bytes < antes) {
+          imagen = r.dataUrl
+          fotoReducida = ` (foto ${formatoPeso(antes)} → ${formatoPeso(r.bytes)})`
+        }
+      } catch (e) {
+        console.warn('⚠️ No se pudo reducir la foto del producto; se guarda la que había:', (e as Error).message)
+      }
+    }
     const precioEspecialVal = parseFloat(form.precioEspecial)
     const raw: Record<string, unknown> = {
       nombre: form.nombre.trim(),
@@ -676,7 +669,7 @@ export function Inventario() {
       minStock: parseInt(form.minStock) || 0,
       activo: form.activo,
       esFavorito: form.esFavorito,
-      imagen: form.imagen,
+      imagen,
       tipoAfectacion: form.tipoAfectacion || AFECTACION_POR_DEFECTO,
       unidadBase: form.unidadBase.trim() || 'unidad',
       presentaciones: form.presentaciones
@@ -731,7 +724,7 @@ export function Inventario() {
         const userName = user?.displayName || user?.email?.split('@')[0] || 'sistema'
         if (oldCompra !== newCompra) registrarCambioPrecio({ productoId: editando.id, productoNombre: data.nombre as string, campo: 'precioCompra', valorAnterior: oldCompra, valorNuevo: newCompra, usuario: userName })
         if (oldVenta !== newVenta) registrarCambioPrecio({ productoId: editando.id, productoNombre: data.nombre as string, campo: 'precioVenta', valorAnterior: oldVenta, valorNuevo: newVenta, usuario: userName })
-        setToast('✅ Producto actualizado')
+        setToast('✅ Producto actualizado' + fotoReducida)
       } else {
         // Código "auto": si el campo quedó vacío, generamos un número de producto
         // y lo guardamos también como `codigo` para que aparezca en el listado.
@@ -739,7 +732,7 @@ export function Inventario() {
         const id = codigo || `P-${Date.now()}`
         await setDoc(doc(db, 'tblProductos', id), { ...data, codigo: codigo || id }, { merge: true })
         logActividad({ accion: 'crear_producto', entidad: 'tblProductos', entidadId: id, detalle: { nombre: data.nombre, codigo: codigo || id } })
-        setToast('✅ Producto creado')
+        setToast('✅ Producto creado' + fotoReducida)
       }
       setModal(false)
     } catch (e) {
@@ -1013,8 +1006,13 @@ export function Inventario() {
                         const f = e.target.files?.[0]
                         if (!f) return
                         try {
-                          const url = await readImageAsDataUrl(f)
-                          setForm((prev) => ({ ...prev, imagen: url }))
+                          // Regla única en `lib/imagen.ts`: recorte cuadrado + recodificación.
+                          // El catálogo pesa lo que pesan sus fotos y viaja a cada equipo en cada
+                          // recarga (medido: 8,05 de 8,07 MB eran fotos), así que el peso se avisa.
+                          const r = await prepararImagen(f)
+                          setForm((prev) => ({ ...prev, imagen: r.dataUrl }))
+                          const ahorro = ahorroDeImagen(r.bytesOriginales, r.bytes)
+                          setToast(`✅ Imagen lista: ${formatoPeso(r.bytes)}${ahorro ? ` (${ahorro})` : ''}`)
                         } catch (err) {
                           setToast('❌ ' + (err as Error).message)
                         }
@@ -1023,6 +1021,16 @@ export function Inventario() {
                     <Plus className="mb-1 h-4 w-4" />
                     <span>Imagen</span>
                   </label>
+                )}
+                {/* 🔑 El peso de la foto, a la vista: el catálogo **se descarga entero en cada equipo**
+                    y las 39 fotos de 1800×1800 que subió la app móvil son el 99,7% de esos 8 MB.
+                    Una foto pesada no rompe nada hoy, pero se paga en la carga de cada caja. */}
+                {form.imagen && (
+                  <p className={cn('mt-1 text-[11px]', esImagenPesada(bytesDeDataUrl(form.imagen)) ? 'font-semibold text-destructive' : 'text-muted-foreground')}>
+                    {esImagenPesada(bytesDeDataUrl(form.imagen))
+                      ? `${formatoPeso(bytesDeDataUrl(form.imagen))} — conviene menos de ${formatoPeso(100 * 1024)}: volvé a subirla y se achica sola.`
+                      : `Pesa ${formatoPeso(bytesDeDataUrl(form.imagen))}`}
+                  </p>
                 )}
               </div>
               <div className="grid grid-cols-2 gap-3">

@@ -25,6 +25,7 @@ import {
   alertaDiferenciaCaja,
   alertaPuente,
   alertaTurnoAbierto,
+  alertaVendedorSinCaja,
   alertasStock,
   alertasSunat,
   alertasVisibles,
@@ -466,5 +467,59 @@ describe('el conjunto: orden, posposición y resumen', () => {
   test('la lista de nombres se corta y avisa cuántos quedaron afuera', () => {
     assert.equal(listarNombres(['a', 'b']), 'a, b')
     assert.equal(listarNombres(['a', 'b', 'c', 'd', 'e']), 'a, b, c, d y 1 más')
+  })
+})
+
+describe('vendedores sin caja: gente que no puede trabajar', () => {
+  test('sin vendedores sin caja no hay alerta', () => {
+    assert.equal(alertaVendedorSinCaja({}), null)
+    assert.equal(alertaVendedorSinCaja({ vendedoresSinCaja: [] }), null)
+  })
+
+  test('uno solo: lleva su nombre y es CRÍTICO (no puede enviar ni un pedido)', () => {
+    const a = alertaVendedorSinCaja({ vendedoresSinCaja: [{ uid: 'u1', nombre: 'Ana Vendedora' }] })
+    assert.ok(a)
+    assert.equal(a.regla, 'vendedor-sin-caja')
+    assert.equal(a.severidad, 'critico')
+    assert.equal(a.titulo, 'Ana Vendedora no puede enviar pedidos: no tiene caja')
+    // El detalle explica el POR QUÉ (el código del pedido lleva la caja), no solo el hecho.
+    assert.match(a.detalle, /PED-C1-000123/)
+    // Y dice dónde se arregla.
+    assert.equal(a.seccion, 'usuarios')
+    assert.match(a.accion, /Usuarios/)
+  })
+
+  test('varios: cuenta y corta la lista de nombres', () => {
+    const a = alertaVendedorSinCaja({
+      vendedoresSinCaja: [
+        { uid: 'u1', nombre: 'Ana' },
+        { uid: 'u2', nombre: 'Luis' },
+        { uid: 'u3', nombre: 'Eva' },
+        { uid: 'u4', nombre: 'Sofía' },
+        { uid: 'u5', nombre: 'Raúl' },
+      ],
+    })
+    assert.ok(a)
+    assert.equal(a.titulo, '5 vendedores no pueden enviar pedidos: no tienen caja')
+    assert.match(a.detalle, /Ana, Luis, Eva y 2 más/)
+  })
+
+  test('sin nombre cae al uid, nunca a un texto vacío', () => {
+    const a = alertaVendedorSinCaja({ vendedoresSinCaja: [{ uid: 'uid-123' }] })
+    assert.ok(a)
+    assert.match(a.titulo, /uid-123/)
+  })
+
+  test('el id es ESTABLE (posponerla sirve de algo)', () => {
+    const uno = alertaVendedorSinCaja({ vendedoresSinCaja: [{ uid: 'u1', nombre: 'Ana' }] })
+    const dos = alertaVendedorSinCaja({ vendedoresSinCaja: [{ uid: 'u1', nombre: 'Ana' }, { uid: 'u2' }] })
+    assert.equal(uno?.id, dos?.id)
+    assert.equal(uno?.id, 'vendedor-sin-caja')
+  })
+
+  test('entra en la evaluación general y aparece entre las críticas', () => {
+    const alertas = evaluarAlertas({ ahora: AHORA, vendedoresSinCaja: [{ uid: 'u1', nombre: 'Ana' }] })
+    assert.ok(alertas.some((a) => a.regla === 'vendedor-sin-caja'))
+    assert.equal(alertas[0]?.severidad, 'critico', 'lo crítico va primero')
   })
 })

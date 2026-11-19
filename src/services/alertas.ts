@@ -23,13 +23,15 @@
  */
 import { collection, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore'
 import { COL } from '@/constants/colecciones'
+import { esVendedorDePedidos } from '@/constants/permisos'
 import { db } from '@/lib/firebase'
-import type { DocumentoAlerta, TurnoAlerta } from '@/lib/alertas'
+import type { DocumentoAlerta, TurnoAlerta, VendedorSinCajaAlerta } from '@/lib/alertas'
 import type { LatidoPuenteYape } from '@/lib/puente'
 import type { DocumentoSunat } from '@/lib/sunat-auto'
 import type { PagoYape } from '@/lib/yape'
 import { leerPuenteYape } from '@/services/puente'
 import { cargarDocumentosSunatPendientes } from '@/services/sunat-auto'
+import { obtenerUsuarios } from '@/services/usuarios'
 import { obtenerPagosYapeDelDia } from '@/services/yape'
 
 /** Todo lo que el tablero necesita, tal como sale de Firestore (el catálogo lo agrega el hook). */
@@ -45,6 +47,15 @@ export type ContextoAlertasFirestore = {
    * contra eso; los trae `services/sunat-auto.ts` con una igualdad por estado (sin índice compuesto).
    */
   documentosSunat: DocumentoSunat[]
+  /**
+   * Vendedores **activos** que mandan ventas a caja y **no tienen caja**: el servicio rechaza sus
+   * pedidos, así que están parados. Se decide acá con `esVendedorDePedidos()` (`constants/permisos.ts`,
+   * por permisos y no por rol) y `lib/alertas.ts` solo formatea el aviso.
+   *
+   * ⚠️ Se lee `tblUsuarios`, que solo un ADMIN/GERENTE puede leer: si la lectura falla no hay dato y no
+   * hay alerta (nunca una alerta inventada). Es un defecto de configuración, no una operación perdida.
+   */
+  vendedoresSinCaja: VendedorSinCajaAlerta[]
 }
 
 /**
@@ -106,7 +117,7 @@ function aDocumento(id: string, data: Record<string, unknown>): DocumentoAlerta 
  */
 export async function cargarContextoAlertas(ahora: number = Date.now()): Promise<ContextoAlertasFirestore> {
   const desde = inicioDelDiaISO(ahora)
-  const [latido, turnosAbiertos, turnosCerrados, documentos, avisosYape, documentosSunat] = await Promise.all([
+  const [latido, turnosAbiertos, turnosCerrados, documentos, avisosYape, documentosSunat, usuarios] = await Promise.all([
     leerPuenteYape(),
     getDocs(query(collection(db, COL.TURNOS), where('estado', '==', 'abierto'))),
     getDocs(
@@ -115,7 +126,13 @@ export async function cargarContextoAlertas(ahora: number = Date.now()): Promise
     getDocs(query(collection(db, COL.DOCUMENTOS), where('fecha', '>=', desde))),
     obtenerPagosYapeDelDia(),
     cargarDocumentosSunatPendientes(),
+    obtenerUsuarios(),
   ])
+
+  // Un vendedor **activo** sin caja no puede numerar pedidos: está parado sin saberlo.
+  const vendedoresSinCaja: VendedorSinCajaAlerta[] = usuarios
+    .filter((u) => u.activo !== false && !String(u.cajaId ?? '').trim() && esVendedorDePedidos(u.permisos, u.rol))
+    .map((u) => ({ uid: u.uid, nombre: u.nombre || u.email || u.uid }))
 
   return {
     latido,
@@ -124,6 +141,7 @@ export async function cargarContextoAlertas(ahora: number = Date.now()): Promise
     documentosHoy: documentos.docs.map((d) => aDocumento(d.id, d.data() as Record<string, unknown>)),
     avisosYape,
     documentosSunat,
+    vendedoresSinCaja,
   }
 }
 

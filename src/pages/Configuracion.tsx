@@ -18,6 +18,9 @@ import { obtenerSeriesOcupadas } from '@/services/usuarios'
 import { borrarAvisosDePrueba, crearAvisoDePrueba } from '@/services/yape'
 import { guardarPromocionVolumen, eliminarPromocionVolumen, listarPromocionesVolumen, type PromocionVolumen } from '@/services/promociones-volumen'
 import { cargarCajas, guardarCaja, eliminarCaja, CAJA_POR_DEFECTO, type Caja } from '@/services/cajas'
+import { CODIGO_CAJA_MAX, formatoCodigoCajaValido, normalizarCodigoCaja } from '@/lib/contadores'
+import { formatoPeso, prepararImagen } from '@/lib/imagen'
+import { cajasSinCodigoDePedido, validarCodigosDeCaja } from '@/lib/pedido-caja'
 import { enviarPendientesSunatAutomatico } from '@/services/sunat-auto'
 import { moverPedidosDeCaja } from '@/services/ventas'
 
@@ -34,30 +37,8 @@ const TABS = [
   { id: 'cajas', label: 'Cajas', icon: CreditCard },
 ] as const
 
-function readImageAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onerror = () => reject(new Error('No se pudo leer la imagen'))
-    reader.onload = () => {
-      const img = new Image()
-      img.onload = () => {
-        const MAX = 600
-        const min = Math.min(img.width, img.height)
-        const size = Math.min(MAX, min)
-        const canvas = document.createElement('canvas')
-        canvas.width = size
-        canvas.height = size
-        const ctx = canvas.getContext('2d')
-        if (!ctx) return reject(new Error('Canvas no disponible'))
-        ctx.drawImage(img, (img.width - min) / 2, (img.height - min) / 2, min, min, 0, 0, size, size)
-        resolve(canvas.toDataURL('image/jpeg', 0.75))
-      }
-      img.onerror = () => reject(new Error('Imagen inválida'))
-      img.src = reader.result as string
-    }
-    reader.readAsDataURL(file)
-  })
-}
+// La imagen (logo de la empresa, QR) se prepara con la **regla única** de `lib/imagen.ts`
+// (recorte cuadrado + WebP). Antes había una copia acá y otra en Inventario, las dos en JPEG.
 
 type Cfg = typeof CONFIG_POR_DEFECTO
 
@@ -284,8 +265,9 @@ export function Configuracion() {
                         const f = e.target.files?.[0]
                         if (!f) return
                         try {
-                          const url = await readImageAsDataUrl(f)
-                          set('logo_url', url)
+                          const r = await prepararImagen(f)
+                          set('logo_url', r.dataUrl)
+                          setToast(`✅ Imagen lista: ${formatoPeso(r.bytes)}`)
                         } catch (err) {
                           setToast('❌ ' + (err as Error).message)
                         }
@@ -1634,6 +1616,18 @@ function CajasTab() {
     cargarCajas().then(setCajas).finally(() => setCargando(false))
   }, [])
 
+  // 🔑 El **código de pedido** es obligatorio (`lib/pedido-caja.ts`): sin él la caja no puede crear
+  // pedidos, porque el número del pedido lleva el código y ese número **es el id del documento**.
+  // Los conflictos se muestran acá arriba y bloquean el guardado abajo, con el motivo a la vista.
+  const sinCodigo = cajasSinCodigoDePedido(cajas)
+  const conflictosDeCodigo = validarCodigosDeCaja(cajas).filter((c) => c.motivo === 'duplicado')
+  const codigoForm = normalizarCodigoCaja(form.codigoPedido)
+  const idEditando = editando?.id ?? ''
+  const codigoRepetido =
+    codigoForm.length > 0 &&
+    cajas.some((c) => c.id !== idEditando && normalizarCodigoCaja(c.codigoPedido) === codigoForm)
+  const codigoFormValido = formatoCodigoCajaValido(codigoForm)
+
   function nueva() {
     setEditando({ ...CAJA_POR_DEFECTO, id: '__nueva__' })
     setForm({ ...CAJA_POR_DEFECTO })
@@ -1641,7 +1635,9 @@ function CajasTab() {
 
   function editar(c: Caja) {
     setEditando(c)
-    setForm({ ...c })
+    // Se parte del molde: una caja guardada antes de existir el código no lo tiene, y un `Input`
+    // con `value={undefined}` pasa de controlado a no controlado.
+    setForm({ ...CAJA_POR_DEFECTO, ...c })
   }
 
   async function guardar() {
@@ -1650,7 +1646,10 @@ function CajasTab() {
       const lista = await cargarCajas()
       setCajas(lista)
       setEditando(null)
+      return
     }
+    // Un guardado bloqueado dice POR QUÉ (no un botón que no hace nada).
+    toast(`❌ ${r.error || 'No se pudo guardar la caja'}`, 'error')
   }
 
   async function eliminarC(id: string) {
@@ -1708,6 +1707,26 @@ function CajasTab() {
             <Label className="text-xs">Activa</Label>
           </div>
           <div className="rounded-xl border bg-muted/30 p-3 space-y-2">
+            <p className="text-xs font-bold text-muted-foreground">Código de pedido</p>
+            <div className="flex items-center gap-2">
+              <Input
+                value={form.codigoPedido ?? ''}
+                onChange={(e) => setForm((f) => ({ ...f, codigoPedido: e.target.value }))}
+                placeholder="C1"
+                maxLength={CODIGO_CAJA_MAX + 2}
+                className="h-8 w-24 text-xs uppercase"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Se ve en el número del pedido:{' '}
+                <span className="num font-semibold text-foreground">PED-{codigoForm || 'C1'}-000123</span>
+              </p>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Obligatorio, de 2 a {CODIGO_CAJA_MAX} letras o números, y distinto en cada caja: es lo que evita
+              que dos cajas se pisen un pedido. Cambiarlo no reinicia la numeración.
+            </p>
+          </div>
+          <div className="rounded-xl border bg-muted/30 p-3 space-y-2">
             <p className="text-xs font-bold text-muted-foreground">Series de comprobante</p>
             <div className="grid grid-cols-2 gap-2">
               <div><Label className="text-[10px]">Boleta</Label><Input value={form.serieBoleta} onChange={(e) => setForm((f) => ({ ...f, serieBoleta: e.target.value }))} placeholder="B001" className="mt-0.5 h-8 text-xs" /></div>
@@ -1719,7 +1738,18 @@ function CajasTab() {
             </div>
           </div>
         </div>
-        <Button onClick={guardar} disabled={!form.nombre.trim()} className="w-full">
+        {!codigoFormValido && (
+          <p className="text-xs text-destructive">
+            El código de pedido es obligatorio: de 2 a {CODIGO_CAJA_MAX} letras o números (ej. C1). Sin él no se
+            pueden crear pedidos en esta caja.
+          </p>
+        )}
+        {codigoFormValido && codigoRepetido && (
+          <p className="text-xs text-destructive">
+            El código {codigoForm} ya lo usa otra caja: los pedidos de las dos se pisarían.
+          </p>
+        )}
+        <Button onClick={guardar} disabled={!form.nombre.trim() || !codigoFormValido || codigoRepetido} className="w-full">
           <Check className="h-4 w-4 mr-1" /> Guardar
         </Button>
       </div>
@@ -1732,6 +1762,23 @@ function CajasTab() {
         <p className="text-xs text-muted-foreground">{cajas.length} caja(s) registrada(s)</p>
         <Button size="sm" onClick={nueva}>+ Nueva Caja</Button>
       </div>
+      {sinCodigo.length > 0 && (
+        <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-3">
+          <p className="text-xs font-bold text-destructive">
+            {sinCodigo.length === 1 ? 'Una caja no tiene código de pedido' : `${sinCodigo.length} cajas no tienen código de pedido`}
+          </p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            Mientras falte, <strong>no se pueden crear pedidos</strong> en esa caja: el número del pedido
+            lleva el código de la caja. Cargalo con «Editar».
+          </p>
+        </div>
+      )}
+      {conflictosDeCodigo.length > 0 && (
+        <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-3">
+          <p className="text-xs font-bold text-destructive">Hay códigos de pedido repetidos</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">{conflictosDeCodigo[0].mensaje}</p>
+        </div>
+      )}
       {cajas.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted-foreground">No hay cajas creadas. Las cajas definen series de comprobante por terminal.</p>
       ) : (
@@ -1748,6 +1795,15 @@ function CajasTab() {
                     {c.serieBoleta && `B: ${c.serieBoleta}`}
                     {c.serieFactura && ` · F: ${c.serieFactura}`}
                     {c.seriePrefijo && ` · NV: ${c.seriePrefijo}`}
+                  </p>
+                  <p className="text-[11px]">
+                    {formatoCodigoCajaValido(c.codigoPedido) ? (
+                      <span className="text-muted-foreground">
+                        Pedidos: <span className="num font-semibold text-foreground">PED-{normalizarCodigoCaja(c.codigoPedido)}-…</span>
+                      </span>
+                    ) : (
+                      <span className="font-semibold text-destructive">Sin código de pedido</span>
+                    )}
                   </p>
                 </div>
                 {cajas.length > 1 && (

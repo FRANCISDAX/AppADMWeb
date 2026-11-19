@@ -5,7 +5,7 @@ import { numeroALetras } from '@/lib/numero-a-letras'
 import { CATEGORIA_MANUAL } from '@/lib/categorias'
 import { AFECTACION_POR_DEFECTO } from '@/constants/tributario'
 import { bolsillosDeVenta, formaPagoLabel, type PagoGuardado } from '@/lib/pagos'
-import { CAMPO_CONTADOR, CLAVE_PEDIDO, claveContador, codigoPedido } from '@/lib/contadores'
+import { CAMPO_CONTADOR, claveContador, codigoPedido } from '@/lib/contadores'
 import { limpiarUndefined } from '@/lib/limpio'
 import { revisarDescuentoManual } from '@/lib/descuentos'
 import { valorizacionDeMovimiento } from '@/services/kardex'
@@ -18,6 +18,7 @@ import { anularPagoYapeDeVenta } from '@/services/yape'
 import { exigirRateLimit } from '@/lib/rate-limit'
 import { TIPO_DOC_RETIRO, afectacionDelRetiro, comprobanteValidoParaRetiro, documentoDelReceptor, motivoDe, valorReferencialDe } from '@/lib/retiro'
 import { clienteParaGuardar, revisionDocumentoCliente, revisionEdicionCliente } from '@/lib/edicion-cliente'
+import { revisionCajaPedido } from '@/lib/pedido-caja'
 
 /** El tipo de movimiento de kardex de un retiro (salida, valorizada al promedio vigente). */
 const TIPO_MOV_RETIRO = 'retiro'
@@ -658,20 +659,51 @@ export async function crearVentaPendiente({
     const f = new Date()
     const anioMes = `${f.getFullYear()}-${f.getMonth() + 1}`
 
+    // 🔑 **Un pedido sin caja no existe** (decisión del usuario): el código del pedido lleva la caja
+    // (`PED-C1-000123`) y **ese código ES el id del documento** en `tblDocumentos`, así que sin prefijo
+    // dos cajas podrían generar el mismo id y un `set()` **pisaría un pedido en silencio**. La regla
+    // vive en `lib/pedido-caja.ts` y es la misma que usan el PDV (para avisar antes) y Configuración →
+    // Cajas (para no dejar una caja sin código).
+    //
+    // ⚠️ La comprobación va **antes de la transacción** a propósito: así el rechazo es un
+    // `{ success: false }` normal y nunca una excepción. Una excepción cuyo texto contuviera
+    // «timeout»/«network»/«aborted» sería reintentada 3 veces por `lib/reintentos.ts` y el vendedor
+    // vería «el sistema está ocupado» en lugar del motivo real. Igual se vuelve a comprobar **dentro**
+    // de la transacción: el código que se escribe tiene que ser el del momento de escribir.
+    const cajaRef = cajaId ? doc(db, COL.CAJAS, cajaId) : null
+    let cajaPrevia: Record<string, unknown> | null = null
+    if (cajaRef) {
+      const snapCaja = await getDoc(cajaRef)
+      cajaPrevia = snapCaja.exists() ? (snapCaja.data() as Record<string, unknown>) : null
+    }
+    const revisionPrevia = revisionCajaPedido({ cajaId, caja: cajaPrevia })
+    if (revisionPrevia.bloquea) return { success: false, error: revisionPrevia.mensaje }
+
     // ⚠️ **Un pedido NO es un comprobante**: acá no se asigna serie ni correlativo fiscal
     // (eso pasa recién al cobrar, cuando el cajero elige NV/Boleta/Factura). Así el número
     // de comprobante se genera una sola vez y no quedan huecos en las series fiscales si la
-    // venta se elimina. El pedido lleva un código propio (`PED-000123`) de un contador
-    // aparte, que nunca choca con las series de SUNAT.
-    const pedidoRef = doc(db, COL.CONTADORES, CLAVE_PEDIDO)
-
+    // venta se elimina. El pedido lleva un código propio (`PED-C1-000123`), de un contador
+    // **por caja** (`pedido_{cajaId}`) que nunca choca con las series de SUNAT ni con el de otra caja.
 
     // Contador del pedido + documento, en una transacción (nada queda a medias). El stock **no**
     // se toca: se descuenta al cobrar.
     const guardada = await ejecutarTransaccion(db, async (tx) => {
+      // 🔑 La caja se lee **dentro** de la transacción: el código con el que se numera el pedido
+      // tiene que ser el del momento de escribir (si el admin lo cambió hace un segundo, manda este).
+      let cajaActual: Record<string, unknown> | null = null
+      if (cajaRef) {
+        const snapCaja = await tx.get(cajaRef)
+        cajaActual = snapCaja.exists() ? (snapCaja.data() as Record<string, unknown>) : null
+      }
+      const revision = revisionCajaPedido({ cajaId, caja: cajaActual })
+      // Tardío (la caja se borró o quedó sin código entre la comprobación previa y este punto):
+      // es un error de **negocio**, no de contención — el texto no puede parecerse a «timeout».
+      if (revision.bloquea || !revision.clave) throw new Error(revision.mensaje)
+
+      const pedidoRef = doc(db, COL.CONTADORES, revision.clave)
       const pedidoSnap = await tx.get(pedidoRef)
       const numeroPedido = Number(pedidoSnap.data()?.[CAMPO_CONTADOR] ?? 0) + 1
-      const codigo = codigoPedido(numeroPedido)
+      const codigo = codigoPedido(revision.codigo, numeroPedido)
       const docId = `${anioMes}_${codigo}`
 
       const ventaDoc = {

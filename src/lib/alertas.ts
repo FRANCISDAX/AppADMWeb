@@ -129,6 +129,7 @@ export type ReglaAlerta =
   | 'descuentos'
   | 'sunat-pendiente'
   | 'sunat-rechazado'
+  | 'vendedor-sin-caja'
 
 export type Alerta = {
   /**
@@ -164,6 +165,19 @@ export type TurnoAlerta = {
   estado?: string
   fechaApertura?: unknown
   diferencia?: number
+}
+
+/**
+ * Un usuario que **manda ventas a caja y no tiene caja asignada**.
+ *
+ * ⚠️ Quién entra en esta lista lo decide `services/alertas.ts` con `esVendedorDePedidos()`
+ * (`constants/permisos.ts`: `enviarACaja` sí y `cobrarVenta` no, por **permisos y no por rol**): acá
+ * solo se formatea el aviso, porque `lib/` no puede importar `@/constants` y seguir siendo testeable
+ * con el runner nativo.
+ */
+export type VendedorSinCajaAlerta = {
+  uid?: string
+  nombre?: string
 }
 
 /**
@@ -205,6 +219,11 @@ export type ContextoAlertas = {
    * contra eso. Los trae `services/sunat-auto.ts` con una consulta por estado — no se filtra acá.
    */
   documentosSunat?: readonly DocumentoSunat[]
+  /**
+   * Usuarios que **mandan ventas a caja y no tienen caja** (decisión del usuario: sin caja no se puede
+   * numerar un pedido, así que esa persona no puede trabajar). Los filtra `services/alertas.ts`.
+   */
+  vendedoresSinCaja?: readonly VendedorSinCajaAlerta[]
 }
 
 // ─── Utilidades de texto ────────────────────────────────────────────────────
@@ -633,9 +652,40 @@ export function alertasSunat(ctx: ContextoAlertas, ahora: number): Alerta[] {
   return salida
 }
 
+/**
+ * **Vendedores sin caja.** No es una sutileza administrativa: desde que el número del pedido lleva el
+ * código de su caja (`PED-C1-000123`), un vendedor sin caja **no puede enviar ni un pedido** — el
+ * servicio lo rechaza. Es gente que está parada sin saber por qué, y desde el PDV el aviso se ve
+ * únicamente cuando entra a vender. Por eso es **crítico** y nombra a quién hay que arreglarle.
+ *
+ * ⚠️ Solo aparece si el que mira puede leer las fichas de usuario (ADMIN/GERENTE): el service lee
+ * `tblUsuarios`, y si las reglas no lo dejan, no hay dato y no hay alerta. Es el mismo criterio que el
+ * resto de las alertas que nombran personas.
+ */
+export function alertaVendedorSinCaja(ctx: ContextoAlertas): Alerta | null {
+  const sin = ctx.vendedoresSinCaja ?? []
+  if (sin.length === 0) return null
+  const quien = sin.map((u) => String(u.nombre || u.uid || 'Sin nombre'))
+  return {
+    id: 'vendedor-sin-caja',
+    regla: 'vendedor-sin-caja',
+    severidad: 'critico',
+    titulo:
+      sin.length === 1
+        ? `${quien[0]} no puede enviar pedidos: no tiene caja`
+        : `${sin.length} vendedores no pueden enviar pedidos: no tienen caja`,
+    detalle:
+      `${listarNombres(quien, 3)}. Un pedido siempre lleva el código de su caja (PED-C1-000123) y ese ` +
+      'código es el número del pedido: sin caja, el envío a caja se rechaza.',
+    accion:
+      'Asignales una caja en Usuarios → Editar → Caja — y que esa caja tenga código de pedido en ' +
+      'Configuración → Cajas.',
+    seccion: 'usuarios',
+  }
+}
+
 // ─── Evaluación ─────────────────────────────────────────────────────────────
 const ORDEN: Record<SeveridadAlerta, number> = { critico: 0, aviso: 1, info: 2 }
-
 /**
  * Corre todas las reglas y devuelve las alertas **ordenadas por severidad** (lo crítico primero) y,
  * dentro de cada severidad, en el orden en que las produce el sistema (las reglas más graves están
@@ -657,6 +707,8 @@ export function evaluarAlertas(ctx: ContextoAlertas): Alerta[] {
   if (anul) alertas.push(anul)
   const desc = alertaDescuentos(ctx)
   if (desc) alertas.push(desc)
+  const sinCaja = alertaVendedorSinCaja(ctx)
+  if (sinCaja) alertas.push(sinCaja)
   return alertas.sort((a, b) => ORDEN[a.severidad] - ORDEN[b.severidad])
 }
 

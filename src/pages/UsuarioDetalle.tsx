@@ -3,11 +3,12 @@ import * as React from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { LABELS_PERMISOS, MODULOS, PERMISOS_POR_ROL, ROLES, permisosPorRol } from '@/constants/permisos'
+import { LABELS_PERMISOS, MODULOS, PERMISOS_POR_ROL, ROLES, esVendedorDePedidos, permisosPorRol } from '@/constants/permisos'
 import { useNotifications } from '@/components/notifications'
 import { crearUsuario, editarUsuario, obtenerUsuarios, resetearPassword, validarSeriesUsuario } from '@/services/usuarios'
 import { type ConflictoSerie, type SeriesUsuario, mensajeConflictos } from '@/lib/series'
 import { cargarCajas, type Caja } from '@/services/cajas'
+import { formatoCodigoCajaValido } from '@/lib/contadores'
 import { cn } from '@/lib/utils'
 
 // Campos de serie que el admin configura por caja (7: los 3 de venta + 4 de notas).
@@ -97,6 +98,18 @@ export function UsuarioDetalle({ uid, onBack, onSaved }: { uid?: string; onBack:
   const erroresSeries = conflictosSeries.filter((c) => c.bloqueante)
   const avisosSeries = conflictosSeries.filter((c) => !c.bloqueante)
 
+  // 🔑 **Quién es «vendedor» acá**: la misma regla que usa el PDV y `context/permisos.tsx`
+  // (`esVendedorDePedidos` = `enviarACaja` sí y `cobrarVenta` no, por **permisos** y no por rol).
+  // Un cajero que además vende cobra en el mostrador y nunca crea pedidos: no se le exige caja.
+  const necesitaCajaParaPedidos = esVendedorDePedidos(permisos, rol)
+  const vendedorSinCaja = necesitaCajaParaPedidos && !cajaId
+  /** La caja elegida existe pero no puede numerar pedidos (Configuración → Cajas). */
+  const cajaElegidaSinCodigo = React.useMemo(() => {
+    if (!necesitaCajaParaPedidos || !cajaId) return null
+    const caja = cajas.find((c) => c.id === cajaId)
+    return caja && !formatoCodigoCajaValido(caja.codigoPedido) ? caja : null
+  }, [necesitaCajaParaPedidos, cajaId, cajas])
+
   function setSerie(campo: keyof SeriesUsuario, valor: string) {
     setSeries((prev) => ({ ...prev, [campo]: valor }))
   }
@@ -123,6 +136,13 @@ export function UsuarioDetalle({ uid, onBack, onSaved }: { uid?: string; onBack:
     if (!email.trim()) return setError('Ingresa el email')
     if (!esEdicion && password.length < 6) return setError('La contraseña debe tener al menos 6 caracteres')
     if (erroresSeries.length > 0) return setError(mensajeConflictos(erroresSeries))
+    // 🔑 **Un vendedor sin caja no puede trabajar**: un pedido siempre lleva el código de su caja
+    // (`PED-C1-000123`) y sin caja no hay prefijo, así que el servicio rechaza el envío a caja. Se
+    // corta acá, al crear la cuenta, para que el problema no aparezca a mitad de una venta.
+    if (vendedorSinCaja) return setError(
+      'Este usuario manda ventas a caja (permiso «Enviar a caja») y no cobra en el mostrador: ' +
+      'necesita una caja asignada, porque el número de cada pedido lleva el código de su caja.'
+    )
     setGuardando(true)
     try {
       const r: { success: boolean; error?: string } =
@@ -196,6 +216,21 @@ export function UsuarioDetalle({ uid, onBack, onSaved }: { uid?: string; onBack:
                 <option key={c.id} value={c.id}>{c.nombre}{c.serieBoleta ? ` (${c.serieBoleta}/${c.serieFactura})` : ''}</option>
               ))}
             </select>
+            {/* 🔑 El vendedor **necesita** caja: el número de cada pedido lleva el código de la caja
+                (`PED-C1-000123`) y sin ella el pedido no se puede numerar. Se avisa acá, mientras se
+                crea la cuenta, y no a mitad de una venta. */}
+            {vendedorSinCaja && (
+              <p className="mt-1 text-[11px] font-semibold text-destructive">
+                Este usuario manda ventas a caja y no cobra en el mostrador: <strong>necesita una caja</strong>.
+                Sin caja, el pedido no tiene número y el envío a caja se rechaza.
+              </p>
+            )}
+            {cajaElegidaSinCodigo && (
+              <p className="mt-1 text-[11px] font-semibold text-destructive">
+                La caja «{cajaElegidaSinCodigo.nombre}» no tiene código de pedido: cargalo en Configuración → Cajas
+                o los pedidos de este usuario se van a rechazar.
+              </p>
+            )}
           </div>
         )}
 
@@ -273,7 +308,20 @@ export function UsuarioDetalle({ uid, onBack, onSaved }: { uid?: string; onBack:
 
         <div className="flex gap-2 pt-1">
           <Button variant="outline" className="flex-1" onClick={onBack}>Cancelar</Button>
-          <Button className="flex-1" onClick={guardar} disabled={guardando || erroresSeries.length > 0} title={erroresSeries.length > 0 ? 'Corrige las series duplicadas para guardar' : undefined}>
+          <Button
+            className="flex-1"
+            onClick={guardar}
+            // Un botón bloqueado dice POR QUÉ: el motivo va en el `title` (y el del vendedor sin caja
+            // se ve además al lado del selector de caja, que es donde se arregla).
+            disabled={guardando || erroresSeries.length > 0 || vendedorSinCaja}
+            title={
+              erroresSeries.length > 0
+                ? 'Corrige las series duplicadas para guardar'
+                : vendedorSinCaja
+                  ? 'Asigná una caja: este usuario manda ventas a caja y el número del pedido lleva el código de su caja'
+                  : undefined
+            }
+          >
             {guardando ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {guardando ? 'Guardando…' : esEdicion ? 'Guardar Cambios' : 'Crear Usuario'}
           </Button>
