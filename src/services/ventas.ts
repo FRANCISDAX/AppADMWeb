@@ -374,17 +374,23 @@ export async function registrarVenta({ items, venta, config }: { items: VentaIte
         detalle: { tipoDoc: venta.tipoDoc, total: venta.total, cliente: venta.cliente_nombre },
       })
 
-      // Actualizar ultimaCompra y totalCompras del cliente (si tiene DNI/RUC asociado)
+      // Actualizar ultimaCompra y totalCompras del cliente (si tiene DNI/RUC asociado).
+      // 🔑 **Los contadores van con `increment()`, nunca leyendo y sumando**: esta escritura está
+      // FUERA de la transacción de la venta, así que con dos cajas cobrando al mismo cliente a la
+      // vez, el `(leído) + 1` hacía que **una de las dos sumas se perdiera** (read-modify-write sin
+      // transacción). No rompía la venta ni la caja, pero el `totalCompras`/`montoTotal` del cliente
+      // quedaba corto — y de ahí salen la ficha del cliente y el análisis RFM. `increment` lo resuelve
+      // en el servidor. La lectura queda **solo** para no crear una ficha fantasma de un cliente que
+      // no existe (con `increment` sobre un documento inexistente, el `updateDoc` fallaría).
       if (venta.cliente_dni && res.success) {
         try {
           const clienteRef = doc(db, COL.CLIENTES, venta.cliente_dni)
           const clienteSnap = await getDoc(clienteRef)
           if (clienteSnap.exists()) {
-            const cd = clienteSnap.data() as Record<string, unknown>
             await updateDoc(clienteRef, {
               ultimaCompra: new Date().toISOString(),
-              totalCompras: ((cd.totalCompras as number) || 0) + 1,
-              montoTotal: ((cd.montoTotal as number) || 0) + (venta.total || 0),
+              totalCompras: increment(1),
+              montoTotal: increment(venta.total || 0),
             })
           }
         } catch (e) {
