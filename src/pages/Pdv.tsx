@@ -2098,7 +2098,13 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
             </div>
           )}
 
-          <div className="flex-1 min-h-0 overflow-y-auto divide-y px-5 py-2">
+          {/* ⚠️ **En el celular esta lista NO puede ser `flex-1 min-h-0`**: la hoja ya tiene
+              `max-h-[88vh]` y el resto (Cliente + Envío + Descuentos + total + botones) ocupa más que
+              eso, así que el `min-h-0` comprimía la lista a ~0 px y del renglón solo asomaba el nombre
+              del producto («HUEVOS»), pisando el bloque de Envío. Ahora **en el celular scrollea la hoja
+              entera** (una sola barra de scroll) y el scroll interno de la lista queda sólo desde `lg`,
+              donde la columna no tiene tope de altura. */}
+          <div className="divide-y px-5 py-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
             {pedidoActivo ? (
               <>
                 {pedidoActivo.items.map((it, i) => (
@@ -2155,7 +2161,11 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
                         <select
                           value={presSel ?? ''}
                           onChange={(e) => setPresentacionesSel((c) => ({ ...c, [p.id]: e.target.value }))}
-                          className="mt-1 h-6 rounded border bg-background px-1 text-[10px] font-semibold"
+                          // 🔑 **El ancho es obligatorio acá**: un `<select>` sin ancho se estira al texto de
+                          // su opción más larga («Bolsa 5 kilos (5×)») y, en la hoja del celular, empujaba
+                          // fuera de la pantalla la cantidad y el total — el producto se agregaba pero no se
+                          // veía. Mismo criterio que el select de afectación del embalaje.
+                          className="mt-1 block h-6 w-full max-w-[190px] min-w-0 rounded border bg-background px-1 text-[10px] font-semibold"
                         >
                           {presVenta.map((pr) => (
                             <option key={pr.id} value={pr.id}>{pr.nombre} ({pr.factor}×)</option>
@@ -2174,7 +2184,9 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
                         </button>
                       )}
                     </div>
-                    <div className="flex items-center gap-0.5">
+                    {/* `shrink-0`: la cantidad, el total y la papelera NO se comprimen ni se empujan
+                        fuera cuando la línea crece (nombre largo + presentación + avisos). */}
+                    <div className="flex shrink-0 items-center gap-0.5">
                       <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => dec(p.id)} aria-label="Quitar">
                         <Minus className="h-4 w-4" />
                       </Button>
@@ -2190,8 +2202,8 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
                         <Plus className="h-4 w-4" />
                       </Button>
                     </div>
-                    <span className="num min-w-[4rem] whitespace-nowrap pl-1 text-right text-sm font-bold">{fmt(precioFinal(p) * factorActual * qty)}</span>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" onClick={() => del(p.id)} aria-label="Eliminar">
+                    <span className="num min-w-[4rem] shrink-0 whitespace-nowrap pl-1 text-right text-sm font-bold">{fmt(precioFinal(p) * factorActual * qty)}</span>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground" onClick={() => del(p.id)} aria-label="Eliminar">
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
@@ -2277,7 +2289,7 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
                           const zona = (cfg.zonasEnvio ?? []).find((z: any) => z.id === e.target.value)
                           setEnvio({ ...envio, zonaId: e.target.value, costo: zona?.costo ?? 0 })
                         }}
-                        className="h-9 flex-1 rounded-lg border border-input bg-background px-2 text-sm"
+                        className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-2 text-sm"
                       >
                         <option value="">Seleccionar zona</option>
                         {(cfg.zonasEnvio ?? []).map((z: any) => (
@@ -2473,7 +2485,7 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
 
               {/* Global */}
               <div className="flex gap-2">
-                <select value={descuentoGlobalTipo} onChange={(e) => setDescuentoGlobalTipo(e.target.value as typeof descuentoGlobalTipo)} className="h-8 rounded-lg border px-2 text-xs">
+                <select value={descuentoGlobalTipo} onChange={(e) => setDescuentoGlobalTipo(e.target.value as typeof descuentoGlobalTipo)} className="h-8 w-auto shrink-0 rounded-lg border px-2 text-xs">
                   <option value="monto">S/ </option>
                   <option value="porcentaje">%</option>
                 </select>

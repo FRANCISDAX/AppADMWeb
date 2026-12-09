@@ -98,4 +98,56 @@ describe('el carrito del PDV en celular', () => {
   test('el aviso (toast) sube para no quedar tapado por la barra', () => {
     assert.match(pdv, /bottom-24 left-1\/2 z-50[^']*lg:bottom-6/)
   })
+
+  test('⚠️ una línea CON presentaciones no desborda la hoja (el select tiene que tener ancho)', () => {
+    // 📌 **Bug real (celular/PWA, reportado por el usuario)**: al agregar un producto **con variantes**,
+    // el producto se sumaba al carrito pero **no se veía**. Causa: el `<select>` de la presentación no
+    // tenía ancho, así que se estiraba al texto de su opción más larga («Bolsa 5 kilos (5×)»), la fila
+    // se hacía más ancha que la hoja y empujaba fuera de la pantalla la cantidad y el total. Los
+    // productos **sin** variantes no tienen select ⇒ se veían bien.
+    // La línea del embalaje (item manual) ya tenía el tope desde siempre: era la única bien.
+    const opciones = codigo.indexOf('({pr.factor}×)')
+    assert.ok(opciones > 0, 'no encontré las opciones de presentación')
+    // El último `className` ANTES de las opciones es el del <select> (los <option> no llevan clase).
+    const antes = codigo.slice(Math.max(0, opciones - 1200), opciones)
+    const clases = [...antes.matchAll(/className="([^"]+)"/g)].map((m) => m[1])
+    const delSelect = clases[clases.length - 1] ?? ''
+    assert.match(delSelect, /\bw-full\b/, 'el select tiene que ocupar el ancho disponible, no el de su opción más larga')
+    assert.match(delSelect, /max-w-\[190px\]/, 'y tener un tope, igual que el select de afectación del embalaje')
+    // Y ningún select del carrito puede quedar sin ancho tope (si aparece uno nuevo, falla).
+    const todos = [...codigo.matchAll(/<select[\s\S]{0,600}?className="([^"]+)"/g)].map((m) => m[1])
+    for (const c of todos) {
+      assert.match(c, /max-w-\[|w-\[|w-full|w-auto|flex-1/, `un select del carrito sin ancho desborda la hoja: "${c}"`)
+    }
+  })
+
+  test('⚠️ la cantidad, el total y la papelera no se comprimen ni se empujan fuera', () => {
+    // Complemento del bug anterior: aunque el nombre y la presentación crezcan, los controles de la
+    // derecha tienen que conservar su tamaño (sin `shrink-0` el flex los achica hasta esconderlos).
+    assert.match(codigo, /className="flex shrink-0 items-center gap-0\.5"/, 'el grupo de cantidad necesita shrink-0')
+    assert.match(codigo, /min-w-\[4rem\] shrink-0 whitespace-nowrap/, 'el total de la línea necesita shrink-0')
+    assert.match(codigo, /h-8 w-8 shrink-0 text-muted-foreground/, 'la papelera necesita shrink-0')
+  })
+
+  test('⚠️ la lista de items NO se aplasta dentro de la hoja del celular', () => {
+    // 📌 **Bug real (celular/PWA, reportado con captura)**: el renglón del producto aparecía como una
+    // franja gris con solo su nombre («HUEVOS»), pisando el bloque de Envío, y el resto de la línea
+    // (precio, cantidad, total) no se veía. Causa: la lista era `flex-1 min-h-0` dentro de una hoja con
+    // `max-h-[88vh]`; como Cliente + Envío + Descuentos + total + botones ya ocupan más que esos 88vh,
+    // el `min-h-0` dejaba que **la lista se comprimiera a ~0 px**. ⚠️ No era de las variantes: era de
+    // la altura (también aplastaba los productos sin variantes).
+    // Regla: en el celular scrollea **la hoja entera**; el scroll interno de la lista, sólo desde `lg`.
+    assert.doesNotMatch(
+      codigo,
+      /className="flex-1 min-h-0 overflow-y-auto[^"]*"/,
+      'la lista de items no puede ser `flex-1 min-h-0` sin prefijo `lg:` (se aplasta en la hoja)'
+    )
+    assert.match(
+      codigo,
+      /className="divide-y px-5 py-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto"/,
+      'el scroll interno de la lista de items tiene que ser sólo desde `lg`'
+    )
+    // Y la hoja del celular sigue scrolleando entera: es la que da la altura cuando la lista no la tiene.
+    assert.match(codigo, /max-h-\[88vh\] overflow-y-auto/)
+  })
 })
