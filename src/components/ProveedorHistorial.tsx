@@ -8,6 +8,8 @@ import { useNotifications } from '@/components/notifications'
 import { useAuth } from '@/context/auth'
 import { buscarTurnoAbierto } from '@/services/turnos'
 import { registrarPagoProveedor, obtenerPagosProveedor, type PagoProveedor } from '@/services/pagos-proveedores'
+import { obtenerComprasPorPagarProveedor, recalcularSaldoProveedor, type CompraPorPagar } from '@/services/compras'
+import { esCompraConSaldo, pendienteDeCompra, saldoDeCompras } from '@/lib/credito-proveedor'
 
 const fmt = (n: number) => 'S/ ' + (Number(n) || 0).toFixed(2)
 const fmtFecha = (iso?: string) => {
@@ -31,11 +33,33 @@ type CompraRegistro = {
   items: CompraItem[]
 }
 
-export function ProveedorHistorial({ proveedorId, proveedorNombre, saldoPendiente }: { proveedorId: string; proveedorNombre: string; saldoPendiente: number }) {
+/** El comprobante del proveedor, en una línea (`F001-000123`), o vacío si no se cargó. */
+const comprobanteDe = (c: CompraPorPagar): string => {
+  const x = c.comprobante || {}
+  const serie = String(x.serie || '').trim()
+  const numero = String(x.numero || '').trim()
+  if (serie && numero) return `${serie}-${numero}`
+  return serie || numero || ''
+}
+
+export function ProveedorHistorial({
+  proveedorId,
+  proveedorNombre,
+  saldoPendiente,
+  onCambio,
+}: {
+  proveedorId: string
+  proveedorNombre: string
+  saldoPendiente: number
+  /** Avisa que el saldo cambió (pago o recálculo) para que la ficha lo vuelva a leer. */
+  onCambio?: () => void
+}) {
   const { toast } = useNotifications()
   const { user } = useAuth()
   const [compras, setCompras] = React.useState<CompraRegistro[]>([])
   const [pagos, setPagos] = React.useState<PagoProveedor[]>([])
+  /** 🔑 Las compras hechas «por pagar» con su saldo: la deuda con su comprobante. */
+  const [porPagar, setPorPagar] = React.useState<CompraPorPagar[]>([])
   const [cargando, setCargando] = React.useState(true)
   const [tab, setTab] = React.useState<'compras' | 'pagos'>('compras')
   const [pagoMonto, setPagoMonto] = React.useState('')
@@ -43,10 +67,19 @@ export function ProveedorHistorial({ proveedorId, proveedorNombre, saldoPendient
   const [pagoNota, setPagoNota] = React.useState('')
   const [pagando, setPagando] = React.useState(false)
   const [turnoId, setTurnoId] = React.useState<string | null>(null)
+  /** Compra que se está pagando (`''` = pago a cuenta del saldo global). */
+  const [compraSel, setCompraSel] = React.useState('')
+  const [recalculando, setRecalculando] = React.useState(false)
 
   React.useEffect(() => {
     buscarTurnoAbierto(user?.uid, true).then((t) => setTurnoId(t?.id ?? null))
   }, [user?.uid])
+
+  const recargarPagos = React.useCallback(async () => {
+    const [p, cp] = await Promise.all([obtenerPagosProveedor(proveedorId), obtenerComprasPorPagarProveedor(proveedorId)])
+    setPagos(p)
+    setPorPagar(cp)
+  }, [proveedorId])
 
   React.useEffect(() => {
     if (!proveedorId) return
@@ -54,7 +87,15 @@ export function ProveedorHistorial({ proveedorId, proveedorNombre, saldoPendient
     Promise.all([
       cargarCompras(proveedorId),
       obtenerPagosProveedor(proveedorId),
-    ]).then(([c, p]) => { setCompras(c); setPagos(p) }).finally(() => setCargando(false))
+      obtenerComprasPorPagarProveedor(proveedorId),
+    ])
+      .then(([c, p, cp]) => {
+        setCompras(c)
+        setPagos(p)
+        setPorPagar(cp)
+      })
+      .finally(() => setCargando(false))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `cargarCompras` sólo depende del nombre
   }, [proveedorId])
 
   async function cargarCompras(pid: string): Promise<CompraRegistro[]> {
@@ -110,21 +151,45 @@ export function ProveedorHistorial({ proveedorId, proveedorNombre, saldoPendient
     } catch { return [] }
   }
 
+  // 🔑 Las compras que todavía se deben. El saldo de cada una lo decide `pendienteDeCompra`.
+  const pendientes = React.useMemo(() => porPagar.filter((c) => esCompraConSaldo(c)), [porPagar])
+  const saldoCalculado = React.useMemo(() => saldoDeCompras(porPagar), [porPagar])
+  const compra = React.useMemo(() => porPagar.find((c) => c.id === compraSel) || null, [porPagar, compraSel])
+  /** El saldo de la ficha quedó viejo respecto de las compras ⇒ se avisa y se ofrece recalcular. */
+  const descuadre = Math.abs(saldoCalculado - saldoPendiente) > 0.01
+  const tope = compra ? pendienteDeCompra(compra) : saldoPendiente
+
   async function handlePago() {
     const monto = parseFloat(pagoMonto) || 0
     if (monto <= 0) { toast('Ingresa un monto válido', 'warning'); return }
-    if (monto > saldoPendiente) { toast('El monto supera el saldo pendiente', 'warning'); return }
+    if (monto - tope > 0.01) {
+      toast(compra ? 'El monto supera lo que falta pagar de esa compra' : 'El monto supera el saldo pendiente', 'warning')
+      return
+    }
     setPagando(true)
-    const r = await registrarPagoProveedor(proveedorId, { monto, tipoPago: pagoTipo, nota: pagoNota }, turnoId)
+    const r = await registrarPagoProveedor(proveedorId, { monto, tipoPago: pagoTipo, nota: pagoNota, ...(compra ? { compraId: compra.id } : {}) }, turnoId)
     setPagando(false)
     if (r.success) {
       toast('Pago registrado', 'success')
       setPagoMonto('')
       setPagoNota('')
-      const p = await obtenerPagosProveedor(proveedorId)
-      setPagos(p)
+      setCompraSel('')
+      await recargarPagos()
+      onCambio?.()
     } else {
       toast(r.error || 'Error', 'error')
+    }
+  }
+
+  async function handleRecalcular() {
+    setRecalculando(true)
+    const r = await recalcularSaldoProveedor(proveedorId)
+    setRecalculando(false)
+    if (r.success) {
+      toast(`Saldo recalculado: ${fmt(r.saldo ?? 0)}`, 'success')
+      onCambio?.()
+    } else {
+      toast(r.error || 'Error al recalcular', 'error')
     }
   }
 
@@ -132,14 +197,73 @@ export function ProveedorHistorial({ proveedorId, proveedorNombre, saldoPendient
     <div className="space-y-3">
       {/* Saldo */}
       <div className="flex items-center justify-between rounded-xl border p-3">
-        <span className="text-sm font-semibold">Saldo pendiente</span>
-        <span className={`text-lg font-extrabold ${saldoPendiente > 0 ? 'text-red-600' : 'text-emerald-600'}`}>{fmt(saldoPendiente)}</span>
+        <div>
+          <span className="text-sm font-semibold">Saldo pendiente</span>
+          {descuadre && (
+            <p className="text-[11px] text-amber-600">
+              Las compras por pagar suman {fmt(saldoCalculado)}: el saldo de la ficha está desactualizado.
+            </p>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <span className={`text-lg font-extrabold ${saldoPendiente > 0 ? 'text-red-600' : 'text-emerald-600'}`}>{fmt(saldoPendiente)}</span>
+          <Button variant="ghost" size="sm" className="h-7 text-[11px] text-muted-foreground hover:text-foreground" onClick={handleRecalcular} disabled={recalculando}>
+            {recalculando ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
+            Recalcular
+          </Button>
+        </div>
       </div>
+
+      {/* 🔑 Cuentas por pagar: las compras que generaron la deuda, con su comprobante */}
+      {pendientes.length > 0 && (
+        <div className="rounded-xl border p-3">
+          <p className="mb-2 text-xs font-bold text-muted-foreground">Compras por pagar ({pendientes.length})</p>
+          <div className="divide-y">
+            {pendientes.map((c) => {
+              const pend = pendienteDeCompra(c)
+              const comp = comprobanteDe(c)
+              return (
+                <div key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                  <div className="min-w-[8rem] flex-1">
+                    <div className="num text-sm font-semibold">{comp || 'Sin comprobante'}</div>
+                    <div className="text-[11px] text-muted-foreground">
+                      {fmtFecha(c.fecha)}
+                      {c.vencimiento ? ` · vence ${fmtFecha(c.vencimiento)}` : ''}
+                      {c.nota ? ` · ${c.nota}` : ''}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className="num text-sm font-bold text-red-600">{fmt(pend)}</div>
+                    <div className="text-[11px] text-muted-foreground">de {fmt(Number(c.total) || 0)}</div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => { setCompraSel(c.id); setPagoMonto(String(pend)) }}
+                    className={compraSel === c.id ? 'border-primary text-primary' : ''}
+                  >
+                    {compraSel === c.id ? 'Elegida' : 'Pagar'}
+                  </Button>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Registrar pago */}
       {saldoPendiente > 0 && (
         <div className="rounded-xl border p-3 space-y-2">
-          <p className="text-xs font-bold text-muted-foreground">Registrar pago</p>
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-bold text-muted-foreground">
+              {compra ? `Pagar la compra ${comprobanteDe(compra) || 'seleccionada'}` : 'Registrar pago (a cuenta)'}
+            </p>
+            {compra && (
+              <button onClick={() => { setCompraSel(''); setPagoMonto('') }} className="text-[11px] text-muted-foreground hover:text-foreground cursor-pointer">
+                Quitar selección
+              </button>
+            )}
+          </div>
           <div className="flex gap-2">
             <input type="number" inputMode="decimal" value={pagoMonto} onChange={(e) => setPagoMonto(e.target.value)} placeholder="Monto S/" className="h-9 flex-1 rounded-lg border px-2 text-sm" />
             <select value={pagoTipo} onChange={(e) => setPagoTipo(e.target.value as typeof pagoTipo)} className="h-9 rounded-lg border px-2 text-xs">
@@ -150,9 +274,12 @@ export function ProveedorHistorial({ proveedorId, proveedorNombre, saldoPendient
             </select>
           </div>
           <input value={pagoNota} onChange={(e) => setPagoNota(e.target.value)} placeholder="Nota (opcional)" className="h-9 w-full rounded-lg border px-2 text-xs" />
+          {turnoId && pagoTipo === 'efectivo' && (
+            <p className="text-[11px] text-muted-foreground">Se registrará como gasto del turno abierto (efectivo).</p>
+          )}
           <Button size="sm" onClick={handlePago} disabled={pagando} className="w-full">
             {pagando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-            {pagando ? 'Procesando…' : 'Registrar pago'}
+            {pagando ? 'Procesando…' : compra ? 'Pagar compra' : 'Registrar pago'}
           </Button>
         </div>
       )}

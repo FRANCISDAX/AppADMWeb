@@ -25,9 +25,9 @@ import {
 const ts = (iso: string) => ({ seconds: Math.floor(new Date(iso).getTime() / 1000), toDate: () => new Date(iso) })
 
 describe('exportacion — la lista de colecciones', () => {
-  it('tiene las 26 colecciones reales del negocio, sin repetir', () => {
-    assert.equal(COLECCIONES_EXPORTABLES.length, 26)
-    assert.equal(new Set(COLECCIONES_EXPORTABLES).size, 26)
+  it('tiene las 27 colecciones reales del negocio, sin repetir', () => {
+    assert.equal(COLECCIONES_EXPORTABLES.length, 27)
+    assert.equal(new Set(COLECCIONES_EXPORTABLES).size, 27)
   })
 
   it('incluye las que no están en `COL` y se olvidarían fácil', () => {

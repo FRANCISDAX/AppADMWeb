@@ -1,4 +1,4 @@
-import { ClipboardList, CloudUpload, Download, FileDown, FileText, Loader2, Printer, Receipt, Send, Share2, Smartphone, Trash2, UserRound, Wallet } from 'lucide-react'
+import { ClipboardList, CloudUpload, Download, FileDown, FileText, HandCoins, Loader2, Printer, Receipt, Send, Share2, Smartphone, Trash2, UserRound, Wallet } from 'lucide-react'
 import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore'
 import * as React from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -31,6 +31,8 @@ import { revisionEdicionCliente } from '@/lib/edicion-cliente'
 import { claseDeDocumento, etiquetaDeClase, leyendaDeRetiro } from '@/lib/retiro'
 import { obtenerCreditos } from '@/services/clientes'
 import { esCreditoConSaldo, pendienteDeVenta, diasDesde } from '@/lib/credito'
+import { obtenerComprasPorPagar, type CompraPorPagar } from '@/services/compras'
+import { esCompraConSaldo, pendienteDeCompra } from '@/lib/credito-proveedor'
 
 const fmt = (n: number) => 'S/ ' + (n ?? 0).toFixed(2)
 const PAGE = 25
@@ -99,7 +101,7 @@ export function Reportes() {
   // Scope por usuario: si no tiene 'verTodo', solo ve sus propios documentos.
   const verTodo = tienePermiso('verTodo')
   const miUid = verTodo ? '' : (user?.uid || '')
-  const [tab, setTab] = React.useState<'nv' | 'consolidado' | 'sunat' | 'pedidos' | 'yape' | 'creditos'>('nv')
+  const [tab, setTab] = React.useState<'nv' | 'consolidado' | 'sunat' | 'pedidos' | 'yape' | 'creditos' | 'porpagar'>('nv')
   const [filtroTipo, setFiltroTipo] = React.useState<'BOLETA' | 'FACTURA' | 'NC' | 'ND' | 'RETIRO'>('BOLETA')
   const [mes, setMes] = React.useState(mesDeHoy())
   const [notaDoc, setNotaDoc] = React.useState<Doc | null>(null)
@@ -135,6 +137,11 @@ export function Reportes() {
   const [soloConSaldo, setSoloConSaldo] = React.useState(true)
   const [creditosTodosLosMeses, setCreditosTodosLosMeses] = React.useState(true)
   const [buscaCredito, setBuscaCredito] = React.useState('')
+  // ─── Por pagar: cuentas por pagar a proveedores (compras hechas «por pagar») ────────────────
+  const [porPagar, setPorPagar] = React.useState<{ docs: CompraPorPagar[]; ahora: number } | null>(null)
+  const [soloPendientes, setSoloPendientes] = React.useState(true)
+  const [porPagarTodosLosMeses, setPorPagarTodosLosMeses] = React.useState(true)
+  const [buscaProveedor, setBuscaProveedor] = React.useState('')
 
   const [añoMesTarget] = React.useMemo(() => {
     const [y, m] = mes.split('-')
@@ -254,6 +261,44 @@ export function Reportes() {
 
   /** Reloj de la carga de la cartera (ver `creditos` arriba): con él se mide la antigüedad. */
   const ahoraCreditos = creditos?.ahora ?? 0
+
+  // ── Por pagar: cuentas por pagar a proveedores ──────────────────────────────────────────────
+  React.useEffect(() => {
+    if (tab !== 'porpagar') return
+    let activo = true
+    ;(async () => {
+      const docs = await obtenerComprasPorPagar()
+      if (!activo) return
+      setPorPagar({ docs, ahora: Date.now() })
+    })()
+    return () => {
+      activo = false
+    }
+  }, [tab])
+
+  const comprasPorPagar = React.useMemo(() => {
+    const lista = porPagar?.docs ?? []
+    const q = buscaProveedor.trim().toLowerCase()
+    return lista.filter((c) => {
+      if (soloPendientes && !esCompraConSaldo(c)) return false
+      if (!porPagarTodosLosMeses) {
+        const d = new Date(String(c.fecha || ''))
+        const mesDoc = Number.isFinite(d.getTime()) ? `${d.getFullYear()}-${Number(d.getMonth() + 1)}` : ''
+        if (mesDoc !== añoMesTarget[0]) return false
+      }
+      if (q) {
+        const texto = `${c.proveedorNombre || ''} ${c.proveedorDocumento || ''} ${c.comprobante?.serie || ''}-${c.comprobante?.numero || ''} ${c.id}`.toLowerCase()
+        if (!texto.includes(q)) return false
+      }
+      return true
+    })
+  }, [porPagar, soloPendientes, porPagarTodosLosMeses, añoMesTarget, buscaProveedor])
+
+  const saldoPorPagar = React.useMemo(
+    () => comprasPorPagar.reduce((s, c) => s + pendienteDeCompra(c), 0),
+    [comprasPorPagar],
+  )
+  const ahoraPorPagar = porPagar?.ahora ?? 0
 
   // ─── Pedidos del mes (todos los estados) ───────────────────────────────────────────────────
   // 🔑 **Quién ve qué**: un supervisor (`verTodo`) ve todos los pedidos; cualquier otro usuario ve
@@ -665,6 +710,7 @@ export function Reportes() {
           { id: 'nv', label: 'Notas de Venta', icon: FileText },
           { id: 'pedidos', label: 'Pedidos', icon: ClipboardList },
           { id: 'creditos', label: 'Créditos', icon: Wallet },
+          { id: 'porpagar', label: 'Por pagar', icon: HandCoins },
           { id: 'yape', label: 'Yape', icon: Smartphone },
           { id: 'consolidado', label: 'Consolidado de Boletas', icon: Receipt },
           { id: 'sunat', label: 'Registro SUNAT', icon: CloudUpload },
@@ -843,6 +889,86 @@ export function Reportes() {
           <p className="text-[11px] text-muted-foreground">
             El saldo de cada fila sale de la misma regla que el saldo del cliente y el de su ficha
             (`lib/credito.ts`): un documento anulado no cuenta como deuda. Para cobrar, entrá a la ficha del cliente.
+          </p>
+        </div>
+      ) : tab === 'porpagar' ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm text-muted-foreground">Cuentas por pagar a proveedores</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                value={buscaProveedor}
+                onChange={(e) => setBuscaProveedor(e.target.value)}
+                placeholder="Proveedor, RUC o comprobante…"
+                className="h-9 w-56 rounded-lg border bg-background px-3 text-sm"
+              />
+              <button
+                onClick={() => setSoloPendientes((v) => !v)}
+                className={cn('h-9 rounded-lg border px-3 text-xs font-bold transition-colors cursor-pointer', soloPendientes ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
+              >
+                {soloPendientes ? 'Solo con saldo' : 'Todas las compras'}
+              </button>
+              <button
+                onClick={() => setPorPagarTodosLosMeses((v) => !v)}
+                className={cn('h-9 rounded-lg border px-3 text-xs font-bold transition-colors cursor-pointer', porPagarTodosLosMeses ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
+              >
+                {porPagarTodosLosMeses ? 'Todos los meses' : 'Solo este mes'}
+              </button>
+              {!porPagarTodosLosMeses && (
+                <input type="month" value={mes} onChange={(e) => setMes(e.target.value)} className="h-9 rounded-lg border px-3 text-sm" />
+              )}
+            </div>
+          </div>
+          <div className="overflow-hidden rounded-xl border bg-card shadow-card">
+            <div className="flex items-center justify-between border-b px-4 py-3">
+              <span className="text-sm font-bold">Compras por pagar</span>
+              <span className="num text-sm text-muted-foreground">{comprasPorPagar.length} compra(s) · saldo {fmt(saldoPorPagar)}</span>
+            </div>
+            {porPagar === null ? (
+              <div className="flex h-40 items-center justify-center text-muted-foreground">
+                <Loader2 className="h-6 w-6 animate-spin" /> <span className="ml-2 text-sm">Cargando compras por pagar…</span>
+              </div>
+            ) : comprasPorPagar.length === 0 ? (
+              <p className="py-16 text-center text-sm text-muted-foreground">
+                {soloPendientes ? 'No hay compras por pagar con saldo' : 'No hay compras por pagar con ese filtro'}
+              </p>
+            ) : (
+              <div className="divide-y">
+                {comprasPorPagar.map((c) => {
+                  const total = Number(c.total) || 0
+                  const pagado = Number(c.pagado) || 0
+                  const pend = pendienteDeCompra(c)
+                  const comp = `${c.comprobante?.serie || ''}${c.comprobante?.numero ? `-${c.comprobante.numero}` : ''}`
+                  const dias = diasDesde(c.fecha, ahoraPorPagar)
+                  const vencido = c.vencimiento ? diasDesde(c.vencimiento, ahoraPorPagar) >= 0 && pend > 0 : false
+                  return (
+                    <div key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+                      <div className="min-w-[9rem] flex-1">
+                        <div className="truncate text-sm font-semibold">{c.proveedorNombre || '(sin nombre)'}</div>
+                        <div className="truncate text-[11px] text-muted-foreground">
+                          {c.proveedorDocumento ? `RUC ${c.proveedorDocumento} · ` : ''}
+                          <span className="num">{comp || 'Sin comprobante'}</span>
+                          {c.fecha ? ` · ${new Date(c.fecha).toLocaleDateString('es-PE')}` : ''}
+                          {c.vencimiento ? ` · vence ${new Date(c.vencimiento).toLocaleDateString('es-PE')}` : ''}
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className={cn('num whitespace-nowrap text-sm font-bold', pend > 0 ? (vencido ? 'text-destructive' : 'text-red-600') : 'text-emerald-600')}>{fmt(pend)}</div>
+                        <div className="text-[11px] text-muted-foreground">
+                          {pend > 0 ? `de ${fmt(total)} · ${dias} día(s)${vencido ? ' · VENCIDA' : ''}` : 'Pagada'}
+                          {pagado > 0 && pend > 0 ? ` · pagado ${fmt(pagado)}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            Sale de las compras registradas con medio de pago <span className="font-semibold">«Por pagar»</span> (`tblCompras`).
+            El saldo de cada fila lo decide `lib/credito-proveedor.ts`, la misma regla que el saldo del proveedor en su ficha.
+            Para pagar, entrá a la ficha del proveedor.
           </p>
         </div>
       ) : tab === 'yape' ? (

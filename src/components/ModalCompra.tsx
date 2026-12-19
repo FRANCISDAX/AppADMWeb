@@ -54,7 +54,7 @@ export function ModalCompra({ onClose, onGuardado }: { onClose: () => void; onGu
    */
   const [comprobante, setComprobante] = React.useState({ tipoComprobante: '01', serie: '', numero: '', fechaEmision: new Date().toISOString().slice(0, 10) })
   const [procesando, setProcesando] = React.useState(false)
-  const [tipoPago, setTipoPago] = React.useState<'Transferencia' | 'caja'>('Transferencia')
+  const [tipoPago, setTipoPago] = React.useState<'Transferencia' | 'caja' | 'credito'>('Transferencia')
   const [turnoId, setTurnoId] = React.useState<string | null>(null)
 
   // Proveedor
@@ -168,7 +168,14 @@ export function ModalCompra({ onClose, onGuardado }: { onClose: () => void; onGu
     if (carrito.length === 0) { toast('Selecciona al menos un producto.', 'warning'); return }
     if (!docProv.confirmado || !docProv.nombre.trim()) { toast('Completa y confirma el proveedor.', 'warning'); return }
     if (total <= 0) { toast('El total de la compra debe ser mayor a 0.', 'warning'); return }
-    const ok = await confirm({ title: 'Confirmar compra', message: `Proveedor: ${docProv.nombre}\nTotal a pagar: ${fmt(total)}\n\n¿Registrar esta compra?`, okText: 'Registrar' })
+    if (tipoPago === 'caja' && !turnoId) { toast('No hay un turno abierto: elige Transferencia o Por pagar.', 'warning'); return }
+    const ok = await confirm({
+      title: 'Confirmar compra',
+      message: `Proveedor: ${docProv.nombre}\nTotal a pagar: ${fmt(total)}${
+        tipoPago === 'credito' ? '\n\n⚠️ POR PAGAR: queda como cuenta por pagar del proveedor (no sale dinero de la caja).' : ''
+      }\n\n¿Registrar esta compra?`,
+      okText: 'Registrar',
+    })
     if (!ok) return
     setProcesando(true)
     /**
@@ -179,11 +186,14 @@ export function ModalCompra({ onClose, onGuardado }: { onClose: () => void; onGu
     const docProvDigitos = documentoDeProveedor(docProv.documento)
     const tipoDocProv: 'RUC' | 'DNI' = docProvDigitos.length === 8 ? 'DNI' : 'RUC'
     // Crea/actualiza el proveedor (si no existe lo guarda en la colección Proveedor) **con su RUC**.
-    await guardarProveedor({ id: docProvDigitos || undefined, nombre: docProv.nombre, documento: docProvDigitos, tipoDocumento: tipoDocProv, direccion: docProv.direccion, telefono: docProv.telefono, correo: docProv.correo })
+    // 🔑 El **id de la ficha** (`prov.id`) es lo que permite dejar la deuda a su nombre cuando la
+    // compra es «por pagar»: `proveedorId` sigue siendo el RUC (lo pide el CAR del Registro de Compras).
+    const prov = await guardarProveedor({ id: docProvDigitos || undefined, nombre: docProv.nombre, documento: docProvDigitos, tipoDocumento: tipoDocProv, direccion: docProv.direccion, telefono: docProv.telefono, correo: docProv.correo })
     const r = await registrarCompra({
       items: carrito.map((i) => ({ productoId: i.id.split('__')[0], productoNombre: i.nombre, cantidad: i.cantidad, costoUnitario: parseDecimal(i.costoTexto), factor: i.factor, presentacionId: i.presentacionId, presentacionNombre: i.presentacionNombre, traeIgv: i.traeIgv ?? Boolean(config.igvRecuperable) })),
       proveedor: docProv.nombre,
       proveedorId: docProvDigitos,
+      proveedorDocId: prov.id,
       proveedorDireccion: docProv.direccion,
       nota,
       tipoPago,
@@ -426,20 +436,30 @@ export function ModalCompra({ onClose, onGuardado }: { onClose: () => void; onGu
             </div>
           </div>
 
-          {/* Tipo de pago */}
-          {turnoId && (
-            <div>
-              <Label className="mb-1 block">Medio de pago</Label>
-              <div className="flex gap-1 rounded-xl bg-muted p-1 text-sm">
-                {(['Transferencia', 'caja'] as const).map((tp) => (
-                  <button key={tp} onClick={() => setTipoPago(tp)} type="button" className={cn('flex-1 rounded-lg px-3 py-1.5 text-center cursor-pointer transition-all', tipoPago === tp ? 'bg-background shadow-sm font-semibold' : 'text-muted-foreground hover:text-foreground')}>
-                    {tp === 'caja' ? '💵 Efectivo (Caja)' : '🏦 Transferencia'}
-                  </button>
-                ))}
-              </div>
-              {tipoPago === 'caja' && <p className="mt-1 text-xs text-muted-foreground">Se descontará del efectivo del turno actual.</p>}
+          {/* Medio de pago */}
+          <div>
+            <Label className="mb-1 block">Medio de pago</Label>
+            <div className="flex gap-1 rounded-xl bg-muted p-1 text-sm">
+              {(['Transferencia', 'caja', 'credito'] as const).map((tp) => (
+                <button
+                  key={tp}
+                  onClick={() => setTipoPago(tp)}
+                  type="button"
+                  disabled={tp === 'caja' && !turnoId}
+                  className={cn('flex-1 rounded-lg px-3 py-1.5 text-center cursor-pointer transition-all disabled:cursor-not-allowed disabled:opacity-40', tipoPago === tp ? 'bg-background shadow-sm font-semibold' : 'text-muted-foreground hover:text-foreground')}
+                >
+                  {tp === 'caja' ? '💵 Efectivo (Caja)' : tp === 'credito' ? '📝 Por pagar' : '🏦 Transferencia'}
+                </button>
+              ))}
             </div>
-          )}
+            {tipoPago === 'caja' && <p className="mt-1 text-xs text-muted-foreground">Se descontará del efectivo del turno actual.</p>}
+            {tipoPago === 'credito' && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Queda como <span className="font-semibold">cuenta por pagar</span> del proveedor (sube su saldo). No sale dinero de la caja: el arqueo no cambia.
+              </p>
+            )}
+            {tipoPago === 'Transferencia' && <p className="mt-1 text-xs text-muted-foreground">Pagada al momento por transferencia: no toca la caja.</p>}
+          </div>
         </div>
 
         <div className="flex items-center justify-between border-t px-5 py-4">

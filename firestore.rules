@@ -190,6 +190,15 @@ service cloud.firestore {
       allow read: if activo();           // el alta de un gasto elige proveedor
       allow write: if tocaProveedores();
     }
+    // 🔑 **Compras por pagar** (`tblCompras`): un documento por compra hecha «por pagar» con su
+    // `total` y su `pagado`. Es plata que **debemos** (cuentas por pagar): se lee como los
+    // proveedores y se escribe con los mismos permisos que una compra, porque la crea el alta de la
+    // compra (`registrarCompra`) y la actualiza el pago al proveedor. ⚠️ Una colección nueva nace
+    // cerrada: esta regla es la que la abre. Ver `lib/credito-proveedor.ts`.
+    match /tblCompras/{compraId} {
+      allow read: if activo();
+      allow write: if tocaProveedores() || compra();
+    }
 
     // ── Colecciones que usa **solo la app móvil** (auditadas en `AppAdm`, 29/09/2026) ────────────
     // 🔑 **`Proveedor` NO lleva el prefijo `tbl`** y es la colección que la app móvil usa para los

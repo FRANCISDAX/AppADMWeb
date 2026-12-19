@@ -1,4 +1,4 @@
-import { collection, doc, getDocs, query, type DocumentSnapshot, where } from 'firebase/firestore'
+import { collection, doc, getDocs, increment, query, type DocumentSnapshot, where } from 'firebase/firestore'
 import { ejecutarTransaccion } from '@/services/transacciones'
 import { COL } from '@/constants/colecciones'
 import { db } from '@/lib/firebase'
@@ -7,6 +7,7 @@ import { costoPorUnidadBase } from '@/lib/valorizacion'
 import { costoDeCompra } from '@/lib/precio-venta'
 import { valorizacionDeMovimiento } from '@/services/kardex'
 import { registrarCambioPrecio } from '@/services/historial-precios'
+import { FORMA_PAGO_CREDITO, esCompraACredito, saldoDeCompras, type CompraConDeuda } from '@/lib/credito-proveedor'
 import type { CompraRegistro, ItemCompraRegistro } from '@/lib/registro-compras'
 
 type ItemCompra = { productoId: string; productoNombre: string; codigo?: string; cantidad: number; costoUnitario: number; factor?: number; presentacionId?: string; presentacionNombre?: string; /** ¿El comprobante del proveedor trae IGV? (dato del papel, para el Registro de Compras). */ traeIgv?: boolean }
@@ -27,6 +28,7 @@ export async function registrarCompra({
   items,
   proveedor,
   proveedorId,
+  proveedorDocId,
   proveedorDireccion,
   nota,
   usuario = 'sistema',
@@ -37,11 +39,18 @@ export async function registrarCompra({
 }: {
   items: ItemCompra[]
   proveedor: string
+  /** El **documento** del proveedor (RUC/DNI): es lo que pide el CAR del Registro de Compras. */
   proveedorId?: string
+  /** El **id del documento** en la colección `Proveedor` — necesario para dejar la deuda a su nombre. */
+  proveedorDocId?: string
   proveedorDireccion?: string
   nota?: string
   usuario?: string
-  tipoPago?: 'caja' | 'Transferencia'
+  /**
+   * `credito` = **compra por pagar**: no sale plata de la caja, queda una cuenta por pagar del
+   * proveedor (`tblCompras` + `saldoPendiente` con `increment`). Ver `lib/credito-proveedor.ts`.
+   */
+  tipoPago?: 'caja' | 'Transferencia' | 'credito'
   turnoId?: string | null
   /** `config.igvRecuperable`: ¿el IGV de esta compra es crédito fiscal? Ver `costoDeCompra`. */
   igvRecuperable?: boolean
@@ -51,6 +60,11 @@ export async function registrarCompra({
   const lista = (items || []).filter((i) => i && i.cantidad > 0)
   if (lista.length === 0) return { success: false, error: 'Selecciona al menos un producto.' }
   if (!proveedor.trim()) return { success: false, error: 'Completa el proveedor.' }
+  // 🔑 Una compra «por pagar» es deuda **a nombre del proveedor**: sin su ficha no hay dónde anotarla
+  // (y quedaría una deuda invisible). Se pide, no se inventa.
+  if (tipoPago === 'credito' && !String(proveedorDocId ?? '').trim()) {
+    return { success: false, error: 'Para comprar por pagar, el proveedor tiene que estar guardado con su documento.' }
+  }
 
   const compraId = 'compra_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)
   const totalPagado = lista.reduce((s, i) => s + (i.cantidad || 0) * (i.costoUnitario || 0), 0)
@@ -60,6 +74,15 @@ export async function registrarCompra({
     const resultados = await ejecutarTransaccion(db, async (tx) => {
       // FASE 1: Todas las lecturas ANTES de cualquier escritura.
       const lecturas: { item: ItemCompra; prodRef: ReturnType<typeof doc>; snap: DocumentSnapshot }[] = []
+
+      // 🔑 Compra POR PAGAR: se lee la ficha del proveedor (su saldo y sus días de crédito).
+      let provRef: ReturnType<typeof doc> | null = null
+      let provSnap: DocumentSnapshot | null = null
+      if (tipoPago === 'credito') {
+        provRef = doc(db, COL.PROVEEDOR, String(proveedorDocId))
+        provSnap = await tx.get(provRef)
+        if (!provSnap.exists()) throw new Error('La ficha del proveedor no existe. Guardalo antes de comprar por pagar.')
+      }
 
       // Si es pago desde caja, leer turno
       let turnoSnap: DocumentSnapshot | null = null
@@ -213,6 +236,42 @@ export async function registrarCompra({
         })
       }
 
+      // 🔑 **Compra POR PAGAR**: no sale plata de la caja — queda la cuenta por pagar del proveedor.
+      //    · `tblCompras` guarda la factura con su `pagado` (así se responde «qué compra generó esta
+      //      deuda», que es justo lo que le faltaba a la ficha de clientes);
+      //    · el saldo del proveedor sube con **`increment()`** (sin leer-y-sumar: dos compras a
+      //      crédito al mismo tiempo no se pisan);
+      //    · **no se toca el turno** ⇒ el arqueo no se descuadra con plata que no salió del cajón.
+      if (tipoPago === 'credito' && provRef && provSnap) {
+        const pd = provSnap.data() as Record<string, unknown>
+        const dias = Number(pd.diasCredito) || 0
+        const hoy = new Date()
+        tx.set(doc(db, COL.COMPRAS, compraId), {
+          compraId,
+          proveedorId: String(proveedorDocId),
+          proveedorDocumento: String(proveedorId || ''),
+          proveedorNombre: proveedor,
+          formaPago: FORMA_PAGO_CREDITO,
+          total: totalPagado,
+          pagado: 0,
+          fecha: hoy.toISOString(),
+          ...(dias > 0 ? { vencimiento: new Date(hoy.getTime() + dias * 86_400_000).toISOString() } : {}),
+          comprobante: {
+            tipoComprobante: comprobante.tipoComprobante || '',
+            serie: comprobante.serie || '',
+            numero: comprobante.numero || '',
+            fechaEmision: comprobante.fechaEmision || '',
+          },
+          nota: nota || '',
+          usuario,
+          createdAt: hoy.toISOString(),
+        })
+        tx.update(provRef, {
+          saldoPendiente: increment(totalPagado),
+          updatedAt: hoy.toISOString(),
+        })
+      }
+
       return res
     })
 
@@ -318,4 +377,89 @@ export async function obtenerComprasDelMes(anio: number, mes: number): Promise<C
   })
 
   return [...porCompra.values()]
+}
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// **Compras por pagar** (cuentas por pagar a proveedores) — `tblCompras`
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Una compra hecha «por pagar», con su total y lo ya pagado. El saldo lo decide `lib/credito-proveedor.ts`. */
+export type CompraPorPagar = {
+  id: string
+  compraId?: string
+  proveedorId?: string
+  proveedorDocumento?: string
+  proveedorNombre?: string
+  formaPago?: string
+  total?: number
+  pagado?: number
+  fecha?: string
+  vencimiento?: string
+  comprobante?: { tipoComprobante?: string; serie?: string; numero?: string; fechaEmision?: string }
+  nota?: string
+  pagos?: { monto?: number; tipoPago?: string; fecha?: string; nota?: string }[]
+}
+
+const ordenarPorFechaDesc = (a: CompraPorPagar, b: CompraPorPagar) =>
+  String(b.fecha || b.id).localeCompare(String(a.fecha || a.id))
+
+/**
+ * 🔑 **Las compras por pagar de un proveedor** — para su ficha.
+ * **Sin corte y sin filtro de mes**: la deuda no es de un mes (la lección del bug de clientes del
+ * 09/12/2026: la lista salía de los últimos 15 documentos y la deuda vieja quedaba sin comprobante).
+ * Una sola igualdad (`proveedorId`) ⇒ sin índice compuesto. Devuelve también las ya pagadas: la
+ * ficha muestra el saldo de las pendientes, pero se ve el ciclo completo.
+ */
+export async function obtenerComprasPorPagarProveedor(proveedorDocId: string): Promise<CompraPorPagar[]> {
+  try {
+    const snap = await getDocs(query(collection(db, COL.COMPRAS), where('proveedorId', '==', proveedorDocId)))
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<CompraPorPagar, 'id'>) }))
+      .filter((c) => esCompraACredito(c))
+      .sort(ordenarPorFechaDesc)
+  } catch (e) {
+    console.error('❌ Error obteniendo las compras por pagar del proveedor:', e)
+    return []
+  }
+}
+
+/**
+ * 🔑 **La cartera de cuentas por pagar completa** (Reportes → Por pagar): todas las compras a crédito.
+ * `getDocs` de la colección entera: es chica (una por compra hecha «por pagar») y así el reporte no
+ * necesita índice ni filtro por proveedor. Los filtros van en la pantalla.
+ */
+export async function obtenerComprasPorPagar(): Promise<CompraPorPagar[]> {
+  try {
+    const snap = await getDocs(collection(db, COL.COMPRAS))
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<CompraPorPagar, 'id'>) }))
+      .filter((c) => esCompraACredito(c))
+      .sort(ordenarPorFechaDesc)
+  } catch (e) {
+    console.error('❌ Error obteniendo la cartera de compras por pagar:', e)
+    return []
+  }
+}
+
+/**
+ * Recalcula el **saldo del proveedor** sumando lo pendiente de sus compras por pagar.
+ * Es el equivalente de `actualizarSaldoCredito` en clientes: sirve para corregir un saldo que
+ * quedó viejo (compras cargadas desde la app móvil, o una edición manual). La regla de la suma es
+ * `saldoDeCompras` (pura): acá no se resta nada a mano.
+ */
+export async function recalcularSaldoProveedor(proveedorDocId: string): Promise<{ success: boolean; saldo?: number; error?: string }> {
+  try {
+    const compras = await obtenerComprasPorPagarProveedor(proveedorDocId)
+    const saldo = saldoDeCompras(compras as CompraConDeuda[])
+    const ref = doc(db, COL.PROVEEDOR, proveedorDocId)
+    await ejecutarTransaccion(db, async (tx) => {
+      const snap = await tx.get(ref)
+      if (!snap.exists()) throw new Error('Proveedor no encontrado')
+      tx.update(ref, { saldoPendiente: saldo, updatedAt: new Date().toISOString() })
+    })
+    return { success: true, saldo }
+  } catch (e) {
+    console.error('❌ Error recalculando el saldo del proveedor:', e)
+    return { success: false, error: (e as Error).message }
+  }
 }

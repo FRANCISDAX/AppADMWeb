@@ -10,6 +10,11 @@ export const COL = {
   USUARIO: 'tblUsuarios',
   PROVEEDOR: 'tblProveedores',
   EGRESOS: 'tblEgresos',
+  /** **Compras por pagar** (cuentas por pagar a proveedores): un documento por compra hecha con
+   *  medio de pago «Por pagar», con su `total` y su `pagado` ⇒ el saldo lo decide
+   *  `lib/credito-proveedor.ts`. La escribe el alta de la compra y la leen la ficha del proveedor y
+   *  el reporte **Reportes → Por pagar**. Ver `services/compras.ts`. */
+  COMPRAS: 'tblCompras',
   HISTORIAL_PRECIOS: 'tblHistorialPrecios',
   PROMOCIONES_VOLUMEN: 'tblPromocionesVolumen',
   CONFIGURACION: 'tblConfiguracion',

@@ -44,6 +44,7 @@ export const COLECCIONES_EXPORTABLES: string[] = [
   'tblCategorias',
   'tblCierresCaja',
   'tblClientes',
+  'tblCompras', // compras por pagar (cuentas por pagar a proveedores), 09/12/2026
   'tblConfiguracion',
   'tblContadores',
   'tblDisplaySessions',

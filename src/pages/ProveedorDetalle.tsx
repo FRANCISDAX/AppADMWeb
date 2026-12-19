@@ -24,9 +24,13 @@ type Form = {
   notas: string
   activo: boolean
   contactos: ContactoProveedor[]
+  /** Condiciones de crédito del proveedor (las usa la compra «por pagar»). */
+  creditoActivo: boolean
+  limiteCredito: number
+  diasCredito: number
 }
 
-const VACIO: Form = { nombre: '', documento: '', tipoDocumento: 'RUC', direccion: '', telefono: '', correo: '', notas: '', activo: true, contactos: [] }
+const VACIO: Form = { nombre: '', documento: '', tipoDocumento: 'RUC', direccion: '', telefono: '', correo: '', notas: '', activo: true, contactos: [], creditoActivo: false, limiteCredito: 0, diasCredito: 0 }
 
 export function ProveedorDetalle({ clave, nuevo, onBack }: { clave?: string; nuevo?: boolean; onBack: () => void }) {
   const esNuevo = !!nuevo && !clave
@@ -38,6 +42,14 @@ export function ProveedorDetalle({ clave, nuevo, onBack }: { clave?: string; nue
   const [consultandoSunat, setConsultandoSunat] = React.useState(false)
   const [numDocInput, setNumDocInput] = React.useState('')
   const [form, setForm] = React.useState<Form>(VACIO)
+
+  /** Recarga la ficha (el saldo cambia al pagar o al recalcular). */
+  const recargar = React.useCallback(() => {
+    if (!clave) return
+    obtenerProveedor(clave).then((p) => {
+      if (p) setProveedor(p)
+    })
+  }, [clave])
 
   React.useEffect(() => {
     if (esNuevo || !clave) return
@@ -55,6 +67,9 @@ export function ProveedorDetalle({ clave, nuevo, onBack }: { clave?: string; nue
           notas: p.notas ?? '',
           activo: p.activo !== false,
           contactos: p.contactos ?? [],
+          creditoActivo: !!p.creditoActivo,
+          limiteCredito: p.limiteCredito ?? 0,
+          diasCredito: p.diasCredito ?? 0,
         })
         setNumDocInput(p.documento ?? '')
       }
@@ -96,6 +111,9 @@ export function ProveedorDetalle({ clave, nuevo, onBack }: { clave?: string; nue
         notas: form.notas.trim(),
         activo: form.activo,
         contactos: form.contactos,
+        creditoActivo: form.creditoActivo,
+        limiteCredito: form.limiteCredito,
+        diasCredito: form.diasCredito,
       }
       const r = await guardarProveedor(data)
       if (r.success) {
@@ -251,6 +269,34 @@ export function ProveedorDetalle({ clave, nuevo, onBack }: { clave?: string; nue
           <Label>Activo</Label>
         </div>
 
+        {/* 🔑 Crédito del proveedor (las condiciones de la compra «por pagar») */}
+        <div>
+          <Label className="mb-1 block">Crédito</Label>
+          <button
+            type="button"
+            onClick={() => setForm({ ...form, creditoActivo: !form.creditoActivo })}
+            disabled={!editando}
+            className={cn('flex w-full items-center justify-between rounded-lg border p-3 text-sm cursor-pointer disabled:cursor-not-allowed', form.creditoActivo ? 'border-emerald-300 bg-emerald-50' : 'border-input')}
+          >
+            <span className={cn('font-medium', form.creditoActivo && 'text-emerald-700')}>{form.creditoActivo ? '✔ Compra a crédito habilitada' : '✖ Compra a crédito deshabilitada'}</span>
+            <span className={cn('rounded-md px-2.5 py-1 text-xs font-bold text-white', form.creditoActivo ? 'bg-emerald-600' : 'bg-slate-400')}>{form.creditoActivo ? 'SÍ' : 'NO'}</span>
+          </button>
+          <div className="mt-2 grid grid-cols-2 gap-3">
+            <div>
+              <Label>Límite (S/)</Label>
+              <Input value={form.limiteCredito ? String(form.limiteCredito) : ''} onChange={(e) => setForm({ ...form, limiteCredito: parseFloat(e.target.value) || 0 })} inputMode="numeric" disabled={!editando} className="mt-1" />
+            </div>
+            <div>
+              <Label>Días de crédito</Label>
+              <Input value={form.diasCredito ? String(form.diasCredito) : ''} onChange={(e) => setForm({ ...form, diasCredito: parseInt(e.target.value) || 0 })} inputMode="numeric" disabled={!editando} className="mt-1" />
+            </div>
+          </div>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            Los <span className="font-semibold">días</span> se usan para calcular el vencimiento de una compra «por pagar».
+            El <span className="font-semibold">límite en 0 es sin límite</span> y <span className="font-semibold">no bloquea</span> la compra: el crédito a proveedores informa, no impone tope.
+          </p>
+        </div>
+
         {/* Contactos */}
         {(editando || form.contactos.length > 0) && (
           <div>
@@ -316,7 +362,7 @@ export function ProveedorDetalle({ clave, nuevo, onBack }: { clave?: string; nue
       {!esNuevo && proveedor && clave && (
         <div className="rounded-2xl border bg-card p-5 shadow-card space-y-3">
           <h2 className="text-sm font-extrabold">Historial</h2>
-          <ProveedorHistorial proveedorId={clave} proveedorNombre={proveedor.nombre} saldoPendiente={proveedor.saldoPendiente || 0} />
+          <ProveedorHistorial proveedorId={clave} proveedorNombre={proveedor.nombre} saldoPendiente={proveedor.saldoPendiente || 0} onCambio={recargar} />
         </div>
       )}
     </div>

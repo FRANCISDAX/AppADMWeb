@@ -75,6 +75,13 @@ export async function guardarProveedor(p: Proveedor): Promise<{ success: boolean
       notas: p.notas || '',
       activo: p.activo !== false,
       fechaRegistro,
+      // 🔑 **Condiciones de crédito del proveedor** (09/12/2026): se escriben **solo si vienen** en el
+      // payload. `guardarProveedor` también se llama en **cada compra** (con `merge: true`) sin estos
+      // campos: si se escribieran siempre, cada compra borraría el crédito configurado. `diasCredito`
+      // es lo que usa el alta de una compra «por pagar» para calcular el vencimiento.
+      ...(p.creditoActivo !== undefined ? { creditoActivo: Boolean(p.creditoActivo) } : {}),
+      ...(p.limiteCredito !== undefined ? { limiteCredito: Number(p.limiteCredito) || 0 } : {}),
+      ...(p.diasCredito !== undefined ? { diasCredito: Number(p.diasCredito) || 0 } : {}),
       updatedAt: new Date().toISOString(),
     }
     await setDoc(doc(db, COL.PROVEEDOR, id), data, { merge: true })
