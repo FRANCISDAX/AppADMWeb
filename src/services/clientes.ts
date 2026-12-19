@@ -1,7 +1,7 @@
 import { collection, doc, getDoc, getDocs, query, setDoc, updateDoc, where, writeBatch, limit, startAfter, type QueryDocumentSnapshot, type DocumentData, type QueryConstraint } from 'firebase/firestore'
 import { ejecutarTransaccion } from '@/services/transacciones'
 import { COL } from '@/constants/colecciones'
-import { type EstadoCredito } from '@/lib/credito'
+import { esCreditoConSaldo, saldoDeCreditos, type EstadoCredito, type VentaConDeuda } from '@/lib/credito'
 import { bolsilloDe } from '@/lib/pagos'
 import { db } from '@/lib/firebase'
 import { consultarDni, consultarRuc } from '@/lib/consultaSunat'
@@ -217,24 +217,71 @@ export async function actualizarCliente(id: string, data: Partial<Cliente>): Pro
 }
 
 // Calcula el saldo pendiente real del cliente (crédito) a partir de sus documentos. No escribe.
+// 🔑 La deuda de cada documento la decide **`lib/credito.ts`** (`pendienteDeVenta`): este saldo, la
+// tarjeta «Cuentas por Cobrar» de la ficha y el reporte Créditos no pueden contradecirse.
 export async function calcularSaldoCredito(clienteId: string): Promise<number> {
   const docsSnap = await getDocs(query(collection(db, COL.DOCUMENTOS), where('venta.cliente_dni', '==', clienteId)))
-  let saldo = 0
-  const detalle: { id: string; total: number; cobrado: number; pendiente: number; pagado?: boolean }[] = []
-  docsSnap.forEach((d) => {
-    const v = d.data().venta || {}
-    if (v.tipoPago === 'credito') {
-      const total = v.total || 0
-      const cobrado = v.cobrado || 0
-      const pendiente = total - cobrado
-      saldo += pendiente
-      detalle.push({ id: d.id, total, cobrado, pendiente, pagado: v.pagado })
-    }
-  })
-  console.log('[calcularSaldoCredito] clienteId:', clienteId)
-  console.table(detalle)
-  console.log('[calcularSaldoCredito] saldo total:', saldo)
-  return saldo
+  return saldoDeCreditos(
+    docsSnap.docs.map((d) => ({
+      venta: (d.data().venta ?? null) as VentaConDeuda | null,
+      estado: (d.data().estado ?? null) as string | null,
+    })),
+  )
+}
+
+/**
+ * 🔑 **Los comprobantes que generan la deuda de un cliente** (tarjeta «Cuentas por Cobrar»).
+ *
+ * 📌 **Bug del 09/12/2026**: esta lista salía de `obtenerVentasDelCliente(id, 15)` — **los últimos
+ * 15 documentos del cliente, de cualquier tipo** —, así que un comprobante a crédito viejo quedaba
+ * fuera del corte mientras el saldo (que se calcula sobre TODOS los documentos) sí lo contaba. Caso
+ * real: cliente `40187713` con **61 documentos** y su única boleta a crédito (`B001-000070`, 25/09)
+ * en la posición **37** ⇒ la ficha mostraba «Saldo S/ 6,50» y **ninguna cuenta por cobrar**.
+ *
+ * **Sin corte y sin filtro de mes**: la deuda no es de un mes, es de siempre. Una sola igualdad
+ * (`venta.cliente_dni`) ⇒ sin índice compuesto.
+ */
+export async function obtenerCreditosDelCliente(clienteId: string): Promise<any[]> {
+  try {
+    const snap = await getDocs(query(collection(db, COL.DOCUMENTOS), where('venta.cliente_dni', '==', clienteId)))
+    const docs: any[] = []
+    snap.forEach((d) => {
+      const x = d.data()
+      if (esCreditoConSaldo(x.venta, x.estado)) docs.push({ id: d.id, ...x })
+    })
+    return docs.sort((a, b) => String(b.createdAt || b.fecha || '').localeCompare(String(a.createdAt || a.fecha || '')))
+  } catch (e) {
+    console.error('❌ Error obteniendo créditos del cliente:', e)
+    return []
+  }
+}
+
+/**
+ * 🔑 **La cartera de crédito completa** (Reportes → Créditos): todos los comprobantes a crédito del
+ * negocio, con y sin saldo, para filtrar en la pantalla. Devuelve también los ya pagados porque la
+ * pestaña tiene un interruptor «solo con saldo» y sirve para ver el ciclo completo.
+ *
+ * ⚠️ **Una sola igualdad** (`venta.tipoPago == 'credito'`) ⇒ **sin índice compuesto**; el saldo, el
+ * mes y el alcance por usuario se filtran en JS. Medido en producción: **8 documentos a crédito en
+ * total**, así que la lectura es barata; si algún día fueran decenas de miles, esto pasa a
+ * igualdad + rango con índice declarado en `firestore.indexes.json`.
+ */
+export async function obtenerCreditos(usuarioFiltro?: string): Promise<any[]> {
+  try {
+    const snap = await getDocs(query(collection(db, COL.DOCUMENTOS), where('venta.tipoPago', '==', 'credito')))
+    const docs: any[] = []
+    snap.forEach((d) => {
+      const x = d.data()
+      // Una anulada no es un crédito: se devolvió la mercadería (misma regla que `pendienteDeVenta`).
+      if (String(x.estado ?? '') === 'anulada') return
+      if (usuarioFiltro && x.usuarioId !== usuarioFiltro) return
+      docs.push({ id: d.id, ...x })
+    })
+    return docs.sort((a, b) => String(b.createdAt || b.fecha || '').localeCompare(String(a.createdAt || a.fecha || '')))
+  } catch (e) {
+    console.error('❌ Error obteniendo la cartera de créditos:', e)
+    return []
+  }
 }
 
 // Estado de crédito del cliente para decidir una venta a crédito.

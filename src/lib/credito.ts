@@ -41,6 +41,68 @@ export type EvaluacionCredito = {
 // El redondeo de dinero vive en `dinero.ts` (lo comparten crédito y pagos).
 export { redondear2 } from './dinero.ts'
 
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// **La DEUDA de un documento** — una sola definición para los tres lugares que la muestran.
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Estado del documento que borra la deuda: una venta anulada ya no se debe. */
+export const ESTADO_ANULADA = 'anulada'
+
+/** Lo mínimo que hace falta de una venta para saber si deja deuda. */
+export type VentaConDeuda = { tipoPago?: string; total?: number; cobrado?: number }
+
+/** ¿La venta se hizo a crédito? El medio de pago manda: un cobro posterior no lo cambia. */
+export function esVentaACredito(venta?: VentaConDeuda | null): boolean {
+  return venta?.tipoPago === 'credito'
+}
+
+/**
+ * 🔑 **Lo que falta cobrar de un documento** — la regla ÚNICA del saldo.
+ *
+ * La usan los tres lugares que muestran deuda: el saldo del cliente (`calcularSaldoCredito`), la
+ * tarjeta «Cuentas por Cobrar» de su ficha y el reporte **Reportes → Créditos**. Antes cada uno
+ * tenía su propia copia (`venta.tipoPago === 'credito'` + `total - cobrado`), y por eso la lista y
+ * el total podían no coincidir.
+ *
+ * Reglas, en orden:
+ * - **no es a crédito** ⇒ 0 (el resto de los medios cobra en el acto);
+ * - **documento `anulada`** ⇒ 0 (se devolvió la mercadería y la plata nunca entró; sin esta regla
+ *   una nota de venta a crédito anulada quedaba como deuda para siempre, porque la anulación no
+ *   toca `cobrado`);
+ * - **cobrado de más** ⇒ 0, nunca negativo (eso se corrige con `corregirCobrosExcedidos`, no
+ *   restando deuda de otra venta).
+ */
+export function pendienteDeVenta(venta?: VentaConDeuda | null, estadoDoc?: string | null): number {
+  if (!esVentaACredito(venta)) return 0
+  if (String(estadoDoc ?? '') === ESTADO_ANULADA) return 0
+  const total = redondear2(Math.max(0, Number(venta?.total) || 0))
+  const cobrado = redondear2(Math.max(0, Number(venta?.cobrado) || 0))
+  return redondear2(Math.max(0, total - cobrado))
+}
+
+/** ¿El documento deja algo por cobrar? (0,01 ya es deuda: se compara contra el valor redondeado) */
+export function esCreditoConSaldo(venta?: VentaConDeuda | null, estadoDoc?: string | null): boolean {
+  return pendienteDeVenta(venta, estadoDoc) > 0
+}
+
+/** El saldo de un cliente: la suma de lo pendiente de todos sus documentos. */
+export function saldoDeCreditos(docs: readonly { venta?: VentaConDeuda | null; estado?: string | null }[] | null | undefined): number {
+  let saldo = 0
+  for (const d of docs ?? []) saldo += pendienteDeVenta(d?.venta, d?.estado)
+  return redondear2(saldo)
+}
+
+/**
+ * Antigüedad de una deuda en días. `ahoraMs` lo pasa quien llama (el reloj se toma **una vez**, al
+ * cargar; así la pantalla no depende de la hora del render y la función es pura y testeable).
+ * Devuelve 0 si la fecha falta, es inválida o está en el futuro.
+ */
+export function diasDesde(fecha?: string | null, ahoraMs: number = 0): number {
+  const t = new Date(String(fecha ?? '')).getTime()
+  if (!Number.isFinite(t) || !Number.isFinite(ahoraMs) || ahoraMs <= t) return 0
+  return Math.floor((ahoraMs - t) / 86_400_000)
+}
+
 /** Disponible del cliente: `Infinity` sin límite configurado, `0` si ya se pasó. */
 export function disponibleDe(estado: EstadoCredito): number {
   if (estado.limite <= SIN_LIMITE) return Infinity

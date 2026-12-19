@@ -29,6 +29,8 @@ import { db } from '@/lib/firebase'
 import { cn } from '@/lib/utils'
 import { revisionEdicionCliente } from '@/lib/edicion-cliente'
 import { claseDeDocumento, etiquetaDeClase, leyendaDeRetiro } from '@/lib/retiro'
+import { obtenerCreditos } from '@/services/clientes'
+import { esCreditoConSaldo, pendienteDeVenta, diasDesde } from '@/lib/credito'
 
 const fmt = (n: number) => 'S/ ' + (n ?? 0).toFixed(2)
 const PAGE = 25
@@ -54,7 +56,7 @@ type Doc = {
   fecha?: string
   createdAt?: string
   estado?: string
-  venta?: { total?: number; cliente_nombre?: string; cliente_dni?: string; tipoPago?: string; items?: any[]; fecha?: string; referencia?: string; cajero?: string; comprobante?: string; motivoRetiro?: { id?: string; leyenda?: string } }
+  venta?: { total?: number; cliente_nombre?: string; cliente_dni?: string; tipoPago?: string; cobrado?: number; items?: any[]; fecha?: string; referencia?: string; cajero?: string; comprobante?: string; motivoRetiro?: { id?: string; leyenda?: string } }
   // 🔑 `xml` y `cdr` son los archivos del envío, **en base64 dentro del propio comprobante** (los baja
   // `DescargarArchivosSunat` con el permiso `descargarXmlSunat`). Llegan solos en la lectura: no hay que
   // pedirlos aparte ni tocar ninguna regla.
@@ -97,7 +99,7 @@ export function Reportes() {
   // Scope por usuario: si no tiene 'verTodo', solo ve sus propios documentos.
   const verTodo = tienePermiso('verTodo')
   const miUid = verTodo ? '' : (user?.uid || '')
-  const [tab, setTab] = React.useState<'nv' | 'consolidado' | 'sunat' | 'pedidos' | 'yape'>('nv')
+  const [tab, setTab] = React.useState<'nv' | 'consolidado' | 'sunat' | 'pedidos' | 'yape' | 'creditos'>('nv')
   const [filtroTipo, setFiltroTipo] = React.useState<'BOLETA' | 'FACTURA' | 'NC' | 'ND' | 'RETIRO'>('BOLETA')
   const [mes, setMes] = React.useState(mesDeHoy())
   const [notaDoc, setNotaDoc] = React.useState<Doc | null>(null)
@@ -123,6 +125,16 @@ export function Reportes() {
   const [pedidos, setPedidos] = React.useState<PedidoEnLista[]>([])
   const [cargandoPedidos, setCargandoPedidos] = React.useState(false)
   const [filtroEstadoPedido, setFiltroEstadoPedido] = React.useState<'todos' | 'pendiente' | 'cobrado' | 'eliminado'>('todos')
+  // ─── Créditos: la cartera por cobrar (todos los meses por defecto) ───────────────────────────
+  /**
+   * `null` = todavía no llegó ⇒ el «cargando» se **deriva**, no se sincroniza con un efecto.
+   * `ahora` se guarda **con los datos** (se toma al cargar): así la antigüedad de cada deuda se
+   * calcula sobre un reloj fijo y no se llama a `Date.now()` en cada render.
+   */
+  const [creditos, setCreditos] = React.useState<{ docs: Doc[]; ahora: number } | null>(null)
+  const [soloConSaldo, setSoloConSaldo] = React.useState(true)
+  const [creditosTodosLosMeses, setCreditosTodosLosMeses] = React.useState(true)
+  const [buscaCredito, setBuscaCredito] = React.useState('')
 
   const [añoMesTarget] = React.useMemo(() => {
     const [y, m] = mes.split('-')
@@ -203,6 +215,45 @@ export function Reportes() {
   }, [tab, refreshConsol, miUid])
 
   const sumPaginaNv = nvPag.items.reduce((s, d) => s + (d.venta?.total ?? 0), 0)
+
+  // ── Créditos: la cartera completa (una sola igualdad en Firestore, filtros en memoria) ──
+  React.useEffect(() => {
+    if (tab !== 'creditos') return
+    let activo = true
+    ;(async () => {
+      // El alcance por usuario es el de todo el app: sin `verTodo` se ven solo los propios
+      // (misma regla que Notas de Venta y Pedidos) y la pantalla lo dice en el rótulo.
+      const docs = await obtenerCreditos(miUid || undefined)
+      if (!activo) return
+      setCreditos({ docs: docs as Doc[], ahora: Date.now() })
+    })()
+    return () => {
+      activo = false
+    }
+  }, [tab, miUid])
+
+  const creditosFiltrados = React.useMemo(() => {
+    const lista = creditos?.docs ?? []
+    const q = buscaCredito.trim().toLowerCase()
+    return lista.filter((d) => {
+      const ven = d.venta || {}
+      if (soloConSaldo && !esCreditoConSaldo(ven, d.estado)) return false
+      if (!creditosTodosLosMeses && d.anioMes !== añoMesTarget[0]) return false
+      if (q) {
+        const texto = `${ven.cliente_nombre || ''} ${ven.cliente_dni || ''} ${d.serieNumero || ''} ${d.id}`.toLowerCase()
+        if (!texto.includes(q)) return false
+      }
+      return true
+    })
+  }, [creditos, soloConSaldo, creditosTodosLosMeses, añoMesTarget, buscaCredito])
+
+  const saldoCreditos = React.useMemo(
+    () => creditosFiltrados.reduce((s, d) => s + pendienteDeVenta(d.venta, d.estado), 0),
+    [creditosFiltrados],
+  )
+
+  /** Reloj de la carga de la cartera (ver `creditos` arriba): con él se mide la antigüedad. */
+  const ahoraCreditos = creditos?.ahora ?? 0
 
   // ─── Pedidos del mes (todos los estados) ───────────────────────────────────────────────────
   // 🔑 **Quién ve qué**: un supervisor (`verTodo`) ve todos los pedidos; cualquier otro usuario ve
@@ -613,6 +664,7 @@ export function Reportes() {
         {([
           { id: 'nv', label: 'Notas de Venta', icon: FileText },
           { id: 'pedidos', label: 'Pedidos', icon: ClipboardList },
+          { id: 'creditos', label: 'Créditos', icon: Wallet },
           { id: 'yape', label: 'Yape', icon: Smartphone },
           { id: 'consolidado', label: 'Consolidado de Boletas', icon: Receipt },
           { id: 'sunat', label: 'Registro SUNAT', icon: CloudUpload },
@@ -712,6 +764,86 @@ export function Reportes() {
               </div>
             )}
           </div>
+        </div>
+      ) : tab === 'creditos' ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {/* 🔑 Mismo rótulo que las otras listas: dice DE QUIÉN es lo que se ve (sin `verTodo`
+                la consulta se acota al usuario). */}
+            <span className="text-sm text-muted-foreground">
+              {verTodo ? 'Toda la cartera de crédito' : 'Tus créditos'}
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                value={buscaCredito}
+                onChange={(e) => setBuscaCredito(e.target.value)}
+                placeholder="Cliente, DNI o comprobante…"
+                className="h-9 w-52 rounded-lg border bg-background px-3 text-sm"
+              />
+              <button
+                onClick={() => setSoloConSaldo((v) => !v)}
+                className={cn('h-9 rounded-lg border px-3 text-xs font-bold transition-colors cursor-pointer', soloConSaldo ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
+              >
+                {soloConSaldo ? 'Solo con saldo' : 'Todos los créditos'}
+              </button>
+              <button
+                onClick={() => setCreditosTodosLosMeses((v) => !v)}
+                className={cn('h-9 rounded-lg border px-3 text-xs font-bold transition-colors cursor-pointer', creditosTodosLosMeses ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
+              >
+                {creditosTodosLosMeses ? 'Todos los meses' : 'Solo este mes'}
+              </button>
+              {!creditosTodosLosMeses && (
+                <input type="month" value={mes} onChange={(e) => setMes(e.target.value)} className="h-9 rounded-lg border px-3 text-sm" />
+              )}
+            </div>
+          </div>
+          <div className="overflow-hidden rounded-xl border bg-card shadow-card">
+            <div className="flex items-center justify-between border-b px-4 py-3">
+              <span className="text-sm font-bold">Cuentas por Cobrar — Créditos</span>
+              <span className="num text-sm text-muted-foreground">{creditosFiltrados.length} doc · saldo {fmt(saldoCreditos)}</span>
+            </div>
+            {creditos === null ? (
+              <div className="flex h-40 items-center justify-center text-muted-foreground">
+                <Loader2 className="h-6 w-6 animate-spin" /> <span className="ml-2 text-sm">Cargando créditos…</span>
+              </div>
+            ) : creditosFiltrados.length === 0 ? (
+              <p className="py-16 text-center text-sm text-muted-foreground">
+                {soloConSaldo ? 'No hay comprobantes a crédito con saldo' : 'No hay comprobantes a crédito con ese filtro'}
+              </p>
+            ) : (
+              <div className="divide-y">
+                {creditosFiltrados.map((d) => {
+                  const ven = d.venta || {}
+                  const total = Number(ven.total) || 0
+                  const pend = pendienteDeVenta(ven, d.estado)
+                  const f = d.createdAt || d.fecha
+                  const dias = diasDesde(f, ahoraCreditos)
+                  return (
+                    <div key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+                      <div className="min-w-[9rem] flex-1">
+                        <div className="truncate text-sm font-semibold">{ven.cliente_nombre || '(sin nombre)'}</div>
+                        <div className="truncate text-[11px] text-muted-foreground">
+                          {ven.cliente_dni ? `DNI ${ven.cliente_dni} · ` : ''}
+                          <span className="num">{d.serieNumero || d.id}</span>
+                          {f ? ` · ${new Date(f).toLocaleDateString('es-PE')}` : ''}
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className={cn('num whitespace-nowrap text-sm font-bold', pend > 0 ? 'text-red-600' : 'text-emerald-600')}>{fmt(pend)}</div>
+                        <div className="text-[11px] text-muted-foreground">
+                          {pend > 0 ? `de ${fmt(total)} · ${dias} día(s)` : 'Pagado'}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            El saldo de cada fila sale de la misma regla que el saldo del cliente y el de su ficha
+            (`lib/credito.ts`): un documento anulado no cuenta como deuda. Para cobrar, entrá a la ficha del cliente.
+          </p>
         </div>
       ) : tab === 'yape' ? (
         <ReporteAvisosYape />

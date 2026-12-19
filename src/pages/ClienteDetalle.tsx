@@ -4,7 +4,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { actualizarCliente, crearOCargarCliente, obtenerCliente, obtenerVentasDelCliente, registrarCobro, actualizarSaldoCredito, corregirCobrosExcedidos, validarSunatCliente, type Cliente } from '@/services/clientes'
+import { actualizarCliente, crearOCargarCliente, obtenerCliente, obtenerVentasDelCliente, obtenerCreditosDelCliente, registrarCobro, actualizarSaldoCredito, corregirCobrosExcedidos, validarSunatCliente, type Cliente } from '@/services/clientes'
+import { pendienteDeVenta } from '@/lib/credito'
 import { useNotifications } from '@/components/notifications'
 import { useAuth } from '@/context/auth'
 import { usePermisos } from '@/context/permisos'
@@ -36,7 +37,7 @@ type Form = { razonSocial: string; tipoDoc: string; numeroDoc: string; direccion
 const VACIO: Form = { razonSocial: '', tipoDoc: 'dni', numeroDoc: '', direccion: '', email: '', telefono: '', tipoDocDefecto: 'boleta', listaPrecio: 'general', creditoActivo: false, limiteCredito: 0, diasCredito: 0, notas: '', descuentoPorcentaje: 0 }
 
 type VentaItem = { id?: string; nombre?: string; cantidad?: number; unidad?: string; precioVenta?: number; subtotal?: number }
-type VentaDoc = { id: string; serieNumero?: string; createdAt?: string; fecha?: string; venta?: { total?: number; tipoPago?: string; cobrado?: number; pagos?: any[]; fecha?: string; serie_numero?: string; cliente_nombre?: string; items?: VentaItem[] }; sunat?: { estado?: string } }
+type VentaDoc = { id: string; serieNumero?: string; createdAt?: string; fecha?: string; estado?: string; venta?: { total?: number; tipoPago?: string; cobrado?: number; pagos?: any[]; fecha?: string; serie_numero?: string; cliente_nombre?: string; items?: VentaItem[] }; sunat?: { estado?: string } }
 
 export function ClienteDetalle({ clave, nuevo, onBack }: { clave?: string; nuevo?: boolean; onBack: () => void }) {
   const esNuevo = !!nuevo && !clave
@@ -52,6 +53,12 @@ export function ClienteDetalle({ clave, nuevo, onBack }: { clave?: string; nuevo
   const [numDocInput, setNumDocInput] = React.useState('')
   const [form, setForm] = React.useState<Form>(VACIO)
   const [ventas, setVentas] = React.useState<VentaDoc[]>([])
+  /**
+   * 🔑 **Las cuentas por cobrar del cliente, de todos los períodos.** Salen de su propia consulta
+   * (`obtenerCreditosDelCliente`), NO del corte de 15 documentos ni del mes elegido abajo: la deuda
+   * no es de un mes. Ver el bug que esto arregla en `services/clientes.ts`.
+   */
+  const [creditos, setCreditos] = React.useState<VentaDoc[]>([])
   const [mesFiltro, setMesFiltro] = React.useState(mesActual())
   const [cobroDoc, setCobroDoc] = React.useState<VentaDoc | null>(null)
   const [cobroMonto, setCobroMonto] = React.useState('')
@@ -95,7 +102,12 @@ export function ClienteDetalle({ clave, nuevo, onBack }: { clave?: string; nuevo
         tipoDocDefecto: c.tipoDocDefecto ?? 'boleta', listaPrecio: c.listaPrecio ?? 'general',
         creditoActivo: !!c.creditoActivo, limiteCredito: c.limiteCredito ?? 0, diasCredito: c.diasCredito ?? 0, notas: c.notas ?? '', descuentoPorcentaje: c.descuentoPorcentaje ?? 0,
       })
-      setVentas(await obtenerVentasDelCliente(id, 15))
+      const [ultimas, porCobrar] = await Promise.all([
+        obtenerVentasDelCliente(id, 15),
+        obtenerCreditosDelCliente(id),
+      ])
+      setVentas(ultimas as VentaDoc[])
+      setCreditos(porCobrar as VentaDoc[])
     }
     setCargando(false)
   }, [])
@@ -293,7 +305,10 @@ export function ClienteDetalle({ clave, nuevo, onBack }: { clave?: string; nuevo
     </div>
   )
 
-  const pendientes = ventas.filter((v) => v.venta?.tipoPago === 'credito' && (v.venta.total ?? 0) - (v.venta.cobrado ?? 0) > 0)
+  // 🔑 Los comprobantes que deben son los de `obtenerCreditosDelCliente` (todos los períodos, sin el
+  // corte de 15) — **no** un filtro sobre las últimas ventas: con 61 documentos, la boleta a crédito
+  // quedaba fuera del corte y el saldo aparecía sin comprobante que lo explicara.
+  const pendientes = creditos
   const saldo = cliente?.saldoPendiente ?? 0
   const limite = cliente?.limiteCredito ?? 0
 
@@ -347,15 +362,16 @@ export function ClienteDetalle({ clave, nuevo, onBack }: { clave?: string; nuevo
         {/* Cuentas por cobrar */}
         {pendientes.length > 0 && (
           <div className="rounded-2xl border bg-card p-5 shadow-card">
-            <div className="mb-3 flex items-center">
+            <div className="mb-1 flex items-center">
               <h3 className="font-bold">Cuentas por Cobrar</h3>
               <Badge variant="destructive" className="ml-2">{pendientes.length}</Badge>
             </div>
+            {/* ⚠️ Tiene que decir que **no depende del mes elegido abajo**: la deuda es de siempre. */}
+            <p className="mb-3 text-[11px] text-muted-foreground">De todos los períodos · no cambia con el filtro de mes</p>
             <div className="divide-y">
               {pendientes.map((v) => {
                 const total = v.venta?.total ?? 0
-                const cobrado = v.venta?.cobrado ?? 0
-                const pend = total - cobrado
+                const pend = pendienteDeVenta(v.venta, v.estado)
                 return (
                   <div key={v.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
                     <button onClick={() => setDetalleVenta(v)} className="min-w-[7.5rem] flex-1 text-left cursor-pointer">
@@ -522,7 +538,7 @@ export function ClienteDetalle({ clave, nuevo, onBack }: { clave?: string; nuevo
               <h2 className="font-bold">Registrar Cobro</h2>
               <button onClick={() => setCobroDoc(null)} className="text-muted-foreground hover:text-foreground cursor-pointer" aria-label="Cerrar">✕</button>
             </div>
-            <p className="mb-3 text-sm text-muted-foreground">Documento {cobroDoc.serieNumero || cobroDoc.id}. Pendiente: <span className="font-bold text-red-600">{fmt((cobroDoc.venta?.total ?? 0) - (cobroDoc.venta?.cobrado ?? 0))}</span></p>
+            <p className="mb-3 text-sm text-muted-foreground">Documento {cobroDoc.serieNumero || cobroDoc.id}. Pendiente: <span className="font-bold text-red-600">{fmt(pendienteDeVenta(cobroDoc.venta, cobroDoc.estado))}</span></p>
             <div className="space-y-3">
               <div>
                 <Label>Monto</Label>
