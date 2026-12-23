@@ -95,7 +95,7 @@ export function ReporteTurnos() {
           <button
             key={t}
             onClick={() => setFiltro(t)}
-            className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg py-2 text-sm font-bold transition-colors cursor-pointer', filtro === t ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
+            className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-bold transition-colors cursor-pointer', filtro === t ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
           >
             {t === 'todos' ? 'Todos' : t === 'mañana' ? '🌅 Mañana' : '🌙 Tarde'}
           </button>

@@ -106,6 +106,9 @@ describe('🧭 las tiras de pestañas scrollean horizontalmente', () => {
           if (/<\/div>/.test(l)) break
           if (!/rounded-lg/.test(l) || !/cursor-pointer/.test(l)) continue
           if (!/whitespace-nowrap/.test(l) || !/(min-w-fit|shrink-0)/.test(l)) faltan.push(`${archivo}:${j + 1}`)
+          // 📌 «En Auditoría los botones no salen bien acomodados» (usuario): eran `flex-1` **sin `px`**, así
+          // que el texto quedaba pegado a los bordes. Toda tira lleva aire lateral (`px-…`).
+          if (!/\bpx-/.test(l)) faltan.push(`${archivo}:${j + 1} (sin aire lateral: falta \`px-…\`)`)
         }
       })
     }
@@ -127,6 +130,19 @@ describe('🧭 las tiras de pestañas scrollean horizontalmente', () => {
       texto,
       /overflow-x-auto[^"]*tira-scroll/,
       'la tira de Auditoría tiene que scrollear horizontalmente (era el primer reporte del usuario)'
+    )
+    // 📌 «Los botones con scroll horizontal no salen bien acomodados; compará con Facturación, que está
+    // mucho mejor» (usuario). La tira de **Facturación** (Reportes) es la referencia: botones que miden lo
+    // suyo (`shrink-0`, no se estiran) con `px-3` de aire y `text-sm`.
+    assert.match(
+      texto,
+      /flex shrink-0 whitespace-nowrap items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-bold/,
+      'los botones de Auditoría tienen que ser como los de Facturación: `shrink-0` + `px-3` + `text-sm`'
+    )
+    assert.doesNotMatch(
+      texto,
+      /flex min-w-fit flex-1 whitespace-nowrap items-center justify-center gap-2 rounded-lg py-2/,
+      'no volver a `flex-1` sin `px`: el texto queda pegado a los bordes'
     )
     assert.match(
       texto,

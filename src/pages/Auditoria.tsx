@@ -183,13 +183,17 @@ export default function Auditoria() {
       </div>
 
       {/* Actividad (lo que hacen los usuarios) vs Errores (lo que falla) */}
+      {/* 🔑 **Misma tira que Facturación** (el usuario la señaló como referencia: «allá está mucho mejor»):
+          los botones miden lo suyo (`shrink-0`, no se estiran ni se aplastan), llevan `px-3` de aire y
+          `text-sm`; la tira scrollea con la rueda (`tira-scroll`). Antes eran `flex-1` **sin `px`**: se
+          repartían el ancho y el texto quedaba pegado a los bordes. */}
       <div className="flex gap-1.5 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll">
         {([{ id: 'actividad', label: 'Actividad', icon: History }, { id: 'errores', label: 'Errores', icon: AlertTriangle }, { id: 'observabilidad', label: 'Observabilidad', icon: Gauge }, { id: 'estado', label: 'Estado', icon: Activity }, { id: 'datos', label: 'Mis Datos', icon: DatabaseBackup }] as const).map((t) => (
           <button
             key={t.id}
             onClick={() => setVista(t.id)}
             className={cn(
-              'flex min-w-fit flex-1 whitespace-nowrap items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold transition-colors cursor-pointer sm:text-sm',
+              'flex shrink-0 whitespace-nowrap items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-bold transition-colors cursor-pointer',
               vista === t.id ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
             )}
           >

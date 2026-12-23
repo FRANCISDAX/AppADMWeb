@@ -59,7 +59,7 @@ export function Proveedores() {
           ['precios', 'Precios', TrendingUp],
           ['ranking', 'Ranking', Star],
         ] as const).map(([key, label, Icon]) => (
-          <button key={key} onClick={() => setTab(key)} className={`flex min-w-fit flex-1 whitespace-nowrap items-center justify-center gap-1.5 rounded-lg py-2 font-bold cursor-pointer transition-all ${tab === key ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+          <button key={key} onClick={() => setTab(key)} className={`flex min-w-fit flex-1 whitespace-nowrap items-center justify-center gap-1.5 rounded-lg px-3 py-2 font-bold cursor-pointer transition-all ${tab === key ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
             <Icon className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">{label}</span>
           </button>

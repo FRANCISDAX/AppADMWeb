@@ -1363,7 +1363,7 @@ function PromocionesTab() {
                   <button
                     key={t.value}
                     onClick={() => setForm({ ...form, tipo: t.value as PromoForm['tipo'] })}
-                    className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg py-1.5 text-xs font-bold cursor-pointer', form.tipo === t.value ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
+                    className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer', form.tipo === t.value ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
                   >
                     {t.label}
                   </button>

@@ -227,7 +227,7 @@ export function ProveedorDetalle({ clave, nuevo, onBack }: { clave?: string; nue
             <div className="mt-1 flex gap-1 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll">
               {(['RUC', 'DNI'] as const).map((t) => (
                 <button key={t} onClick={() => setForm({ ...form, tipoDocumento: t })} disabled={!editando}
-                  className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg py-1.5 text-xs font-bold cursor-pointer', form.tipoDocumento === t ? 'bg-background shadow-sm' : 'text-muted-foreground')}>
+                  className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer', form.tipoDocumento === t ? 'bg-background shadow-sm' : 'text-muted-foreground')}>
                   {t}
                 </button>
               ))}
