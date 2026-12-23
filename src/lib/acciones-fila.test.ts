@@ -68,6 +68,25 @@ describe('⋯ acciones de una fila de comprobante', () => {
 
   // 📌 «El menú sale muy pegado al lado izquierdo y no se notan los íconos» (usuario, después de probarlo):
   // el panel tenía `p-1` con ítems `px-2 py-1.5` y los íconos medían 14 px.
+  // 📌 **«El menú sale muy pegado al lado izquierdo»** (usuario). No era el panel: era **dónde caía el
+  // bloque de acciones**. La fila es `flex-wrap`; cuando los botones no entran y bajan a su propio
+  // renglón, arrancaban a la **izquierda** (medido: x 25→165 en una fila de 320 px) y el `⋯`, que es
+  // `absolute right-0`, abría su panel **fuera de la tarjeta** (x −75). Con `ml-auto` el bloque queda
+  // pegado al borde derecho (medido: 171→311) y el panel cae adentro (71→311).
+  test('el bloque de acciones se pega al borde derecho (si no, el menú se abre afuera)', () => {
+    assert.match(
+      menu,
+      /className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1\.5"/,
+      'las acciones de la fila necesitan `ml-auto`: sin eso, al bajar de renglón arrancan a la izquierda'
+    )
+    // La rama de Notas de Venta envuelve los badges en su propio bloque: también tiene que pegarse a la derecha.
+    assert.match(
+      reportes,
+      /<div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1\.5">/,
+      'el bloque de badges + acciones de Notas de Venta también va con `ml-auto`'
+    )
+  })
+
   test('el menú tiene aire a los costados y los íconos se ven', () => {
     assert.match(menu, /className="absolute right-0 z-50 mt-2 w-60[^"]*"/, 'el panel arranca con `p-2` y `w-60`, separado del botón')
     assert.match(menu, /rounded-lg px-3 py-2 text-left/, 'los ítems llevan `px-3 py-2` (no pegados al borde)')

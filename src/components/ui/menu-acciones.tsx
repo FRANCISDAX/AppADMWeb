@@ -134,7 +134,11 @@ export function AccionesDeFila({ acciones }: { acciones: AccionMenu[] }) {
   const visibles = acciones.slice(0, ACCIONES_VISIBLES)
   const resto = acciones.slice(ACCIONES_VISIBLES)
   return (
-    <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+    // 🔑 **`ml-auto`: el bloque de acciones se pega al borde DERECHO de la fila.** Sin eso, cuando la
+    // fila no entra y los botones caen a su propio renglón, quedaban arrancando a la izquierda y el `⋯`
+    // (que es `absolute right-0`) abría su menú en el medio de la tarjeta. 📌 El usuario lo vio en
+    // *Registro SUNAT* y pidió que quede «similar a las notas de venta, apegado a la derecha».
+    <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
       {visibles.map((a) => (
         <BotonAccion key={a.id} accion={a} />
       ))}

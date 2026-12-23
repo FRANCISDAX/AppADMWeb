@@ -687,7 +687,7 @@ export function Reportes() {
           <AccionesDeFila acciones={acciones} />
         </>
       ) : (
-        <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
           {d.estado === 'anulada' && (
             <span className="rounded-md bg-red-100 px-2 py-1 text-[11px] font-bold text-red-700 dark:bg-red-500/15 dark:text-red-300">
               ANULADA
