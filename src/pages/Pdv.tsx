@@ -1483,9 +1483,14 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
   }
 
   return (
-    <div className="grid gap-5 pb-32 lg:grid-cols-[1fr_440px] lg:pb-0 items-start">
+    <div className="grid gap-5 pb-32 lg:grid-cols-[1fr_440px] lg:pb-0 items-start lg:items-stretch lg:h-full lg:min-h-0">
       {/* ===== Catálogo ===== */}
-      <section className="min-w-0">
+      {/* 🔑 **En escritorio cada columna scrollea sola** (`lg:h-full` sobre la raíz + el scroll interno de
+          abajo): `<main>` es `flex-1` dentro de un `h-screen flex-col` ⇒ **tiene alto definido** y el
+          `h-full` resuelve sin números mágicos (`calc(100vh-112px)` se rompería si cambia el header).
+          Así el buscador y la venta rápida quedan fijos y solo se mueve la grilla; en el celular no
+          cambia nada (sigue scrolleando la página, con la barra fija abajo). */}
+      <section className="min-w-0 lg:flex lg:h-full lg:min-h-0 lg:flex-col">
         <div className="flex gap-2 mb-4">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -1591,6 +1596,10 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
           ))}
         </div>
 
+        {/* 🖥️ **La grilla scrollea sola desde `lg`** (el buscador, la venta rápida y los chips quedan
+            fijos arriba). El centinela de `InfiniteScroll` sigue funcionando: su rectángulo se recorta
+            contra este contenedor, así que carga la página siguiente al llegar al final visible. */}
+        <div className="min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
         {loading ? (
           <div className="col-span-full flex h-64 items-center justify-center text-muted-foreground">
             <Loader2 className="h-6 w-6 animate-spin" /> <span className="ml-2 text-sm">Cargando productos…</span>
@@ -1692,6 +1701,7 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
             )}
           </InfiniteScroll>
         )}
+        </div>
       </section>
 
       {/* ===== Caja ===== */}
@@ -1761,7 +1771,7 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
             // navegador viejo **descarta entera** y dejaría el carrito suelto abajo del catálogo.
             'flex-col rounded-t-2xl border bg-card',
             'fixed inset-x-0 bottom-0 z-40 max-h-[88vh] overflow-y-auto shadow-2xl',
-            'lg:static lg:z-auto lg:max-h-none lg:overflow-visible lg:rounded-2xl lg:shadow-card lg:min-h-[560px]',
+            'lg:static lg:z-auto lg:h-full lg:max-h-none lg:min-h-0 lg:overflow-hidden lg:rounded-2xl lg:shadow-card',
             // Cerrado en el celular = no se dibuja; en el escritorio la columna está siempre.
             carritoAbierto ? 'flex' : 'hidden lg:flex'
           )}

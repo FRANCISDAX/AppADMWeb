@@ -151,3 +151,44 @@ describe('el carrito del PDV en celular', () => {
     assert.match(codigo, /max-h-\[88vh\] overflow-y-auto/)
   })
 })
+
+describe('🖥️ el catálogo y el carrito scrollean por separado (escritorio)', () => {
+  // 🔑 **Pedido del usuario (puramente estético)**: en el PDV de escritorio, elegir un producto no puede
+  // mover el carrito. Antes scrolleaba `<main>` entero (las dos columnas juntas), porque ninguna tenía alto
+  // propio: el carrito iba con `lg:max-h-none lg:overflow-visible`, así que el `flex-1` de su lista de items
+  // no tenía contra qué comprimirse y **tampoco** scrolleaba (el total y el botón de cobrar se iban fuera).
+  // Ahora la raíz llena el alto disponible de `<main>` (que es `flex-1` de un `h-screen flex-col`, así que
+  // `h-full` resuelve solo, sin `calc(100vh - …)`), y cada columna tiene su `lg:overflow-y-auto`.
+  test('la raíz del PDV llena el alto disponible y las dos columnas se estiran igual', () => {
+    assert.match(
+      codigo,
+      /items-start lg:items-stretch lg:h-full lg:min-h-0/,
+      'la raíz necesita `lg:h-full lg:min-h-0` (si no, cada columna mide su contenido y scrollea la página)'
+    )
+  })
+
+  test('la columna del catálogo es una columna flex con su grilla scrolleando', () => {
+    assert.match(codigo, /min-w-0 lg:flex lg:h-full lg:min-h-0 lg:flex-col/, 'la columna del catálogo tiene que tener alto propio')
+    assert.match(
+      codigo,
+      /min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1/,
+      'la grilla de productos tiene que scrollear ella misma (el buscador y la venta rápida quedan fijos)'
+    )
+  })
+
+  test('el carrito tiene alto acotado y scrollea SU lista, no la hoja', () => {
+    assert.match(
+      codigo,
+      /lg:static lg:z-auto lg:h-full lg:max-h-none lg:min-h-0 lg:overflow-hidden/,
+      'el carrito necesita `lg:h-full lg:min-h-0 lg:overflow-hidden`: sin alto, su lista nunca scrollea'
+    )
+    // ⚠️ El carrito NO puede volver a `lg:overflow-visible`: con eso el `flex-1` de la lista queda sin tope
+    // y vuelve a scrollear la página entera.
+    assert.doesNotMatch(codigo, /lg:overflow-visible/, 'el carrito no puede volver a `lg:overflow-visible`')
+  })
+
+  test('el celular sigue igual: la hoja scrollea entera y la barra fija queda', () => {
+    assert.match(codigo, /max-h-\[88vh\] overflow-y-auto/, 'la hoja del celular sigue con su `max-h`/scroll')
+    assert.match(codigo, /fixed inset-x-0 bottom-0 z-30/, 'la barra fija del celular sigue')
+  })
+})
