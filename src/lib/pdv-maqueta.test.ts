@@ -218,9 +218,9 @@ describe('🖥️ el catálogo y el carrito scrollean por separado (escritorio)'
   })
 
   test('el `<aside>` del carrito se estira: nada de `lg:self-start`', () => {
-    const aside = codigo.match(/<aside className="([^"]*)"/)
-    assert.ok(aside, 'no se encontró el `<aside>` del carrito en `Pdv.tsx`')
     // Se mira SOLO el `className` del `<aside>`: así el comentario que explica el bug no cuenta como código.
+    const aside = codigo.match(/<aside\s+className=\{?cn\('([^']*)'/)
+    assert.ok(aside, 'no se encontró el `<aside>` del carrito en `Pdv.tsx`')
     assert.doesNotMatch(
       aside[1],
       /self-start/,
@@ -232,5 +232,44 @@ describe('🖥️ el catálogo y el carrito scrollean por separado (escritorio)'
   test('el celular sigue igual: la hoja scrollea entera y la barra fija queda', () => {
     assert.match(codigo, /max-h-\[88vh\] overflow-y-auto/, 'la hoja del celular sigue con su `max-h`/scroll')
     assert.match(codigo, /fixed inset-x-0 bottom-0 z-30/, 'la barra fija del celular sigue')
+  })
+})
+
+describe('🖱️ arrastrar un producto del catálogo al carrito (escritorio)', () => {
+  // 🔑 **Extra, no camino nuevo**: al soltar se llama a `add()` —la misma función del clic— así que
+  // hereda stock, presentación por defecto, promo y la guarda de modo pedido. El clic sigue intacto.
+  test('la tarjeta se puede arrastrar y el arrastre lleva el ID, no la foto', () => {
+    assert.match(codigo, /draggable=\{!agotado\}/, 'la tarjeta tiene que ser arrastrable (salvo agotada, que además está `disabled`)')
+    assert.match(
+      codigo,
+      /e\.dataTransfer\.setData\('text\/plain', p\.id\)/,
+      'el arrastre tiene que llevar el id del producto en `text/plain` (es lo que lee el drop)'
+    )
+    // ⚠️ Sin `draggable={false}` el navegador arrastra la **foto** (su URL) y el drop se queda sin id.
+    assert.match(
+      codigo,
+      /<img src=\{p\.imagen\} alt=\{p\.nombre\} draggable=\{false\}/,
+      'la foto de la tarjeta no puede ser arrastrable: se llevaría la URL de la imagen en vez del producto'
+    )
+  })
+
+  test('el carrito es la zona de soltado y acepta el drop', () => {
+    // Sin `preventDefault()` en `dragOver` el navegador **rechaza** el drop y `onDrop` no llega nunca.
+    assert.match(codigo, /onDragOver=\{\(e\) => \{[\s\S]{0,160}?e\.preventDefault\(\)/, 'el carrito necesita `onDragOver` con `preventDefault()`')
+    assert.match(codigo, /onDrop=\{\(e\) => \{[\s\S]{0,300}?add\(id\)/, 'el drop tiene que agregar con `add()`, la misma puerta del clic')
+  })
+
+  test('🔑 en modo pedido NO se agrega nada: ni por clic ni arrastrando', () => {
+    // 📌 En modo pedido el carrito dibuja los items del PEDIDO y `total` es el cotizado, así que lo que
+    // entre a `cart` no se ve y **sobrevive como venta fantasma** después de cobrar (`cobrarPedido` no
+    // lo vacía). La guarda va en `add()` para que sea la misma puerta para los dos gestos.
+    const add = codigo.match(/function add\(id: string\) \{[\s\S]*?\n  \}/)
+    assert.ok(add, 'no se encontró `add()` en `Pdv.tsx`')
+    assert.match(add[0], /if \(pedidoActivo\) \{[\s\S]{0,200}?return/, '`add()` tiene que negarse mientras haya un pedido activo')
+    // Y la guarda va ANTES de tocar `cart`, no después.
+    assert.ok(
+      add[0].indexOf('pedidoActivo') < add[0].indexOf('setCart'),
+      'la guarda de modo pedido tiene que estar antes de escribir en el carrito'
+    )
   })
 })

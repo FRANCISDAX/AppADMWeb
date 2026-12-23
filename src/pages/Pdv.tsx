@@ -207,6 +207,14 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
    * ninguna otra caja puede usarlo; al cobrar se confirma, y si la fila desaparece se suelta.
    */
   const [avisoYape, setAvisoYape] = React.useState<{ pago: PagoYape; filaId: string } | null>(null)
+  /**
+   * **Producto que se está arrastrando del catálogo al carrito** (escritorio, con mouse).
+   *
+   * 🔑 Arrastrar es un **extra**, no un camino nuevo: al soltar se llama a `add()` —la misma función del
+   * clic— así que hereda el tope de stock, la presentación por defecto y la promo. En táctil el arrastre
+   * nativo no existe: ahí el gesto sigue siendo tocar la tarjeta.
+   */
+  const [arrastrando, setArrastrando] = React.useState<string | null>(null)
   /** Avisos ya resueltos (confirmados o soltados): evita repetir la transacción sobre el mismo. */
   const yapeResuelto = React.useRef<string | null>(null)
   /**
@@ -676,6 +684,14 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
   function add(id: string) {
     const p = productos.find((x) => x.id === id)
     if (!p) return
+    // 🔑 **En modo pedido el carrito es del pedido, no tuyo** (`total` es el cotizado y las líneas se
+    // muestran en solo lectura): un producto agregado acá entra a `cart`, que **no se dibuja**, y
+    // sobrevive como venta fantasma después de cobrar el pedido (`cobrarPedido` no lo vacía). Vale
+    // igual para el clic y para el arrastre: es la misma puerta.
+    if (pedidoActivo) {
+      setToast(`⚠️ Estás cobrando ${pedidoActivo.codigo}: terminá o cancelá el pedido para agregar productos`)
+      return
+    }
     const actual = cart[id] ?? 0
     const stock = stockEnPresentacion(p)
     if (actual >= stock) {
@@ -1634,14 +1650,27 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
                   key={p.id}
                   onClick={() => add(p.id)}
                   disabled={agotado}
+                  // 🖥️ **Se puede arrastrar la tarjeta al carrito** (escritorio, con mouse). El clic sigue
+                  // siendo el camino principal: al soltar se llama a `add()` igual que acá.
+                  draggable={!agotado}
+                  onDragStart={(e) => {
+                    // `text/plain` es lo que lee el drop; el `effectAllowed` hace que el cursor diga «copiar».
+                    e.dataTransfer.setData('text/plain', p.id)
+                    e.dataTransfer.effectAllowed = 'copy'
+                    setArrastrando(p.id)
+                  }}
+                  onDragEnd={() => setArrastrando(null)}
                   className={cn(
                     'card rounded-xl border bg-card p-2 text-left shadow-soft transition hover:border-primary/40 hover:shadow-card',
-                    agotado && 'cursor-not-allowed opacity-50'
+                    agotado && 'cursor-not-allowed opacity-50',
+                    arrastrando === p.id && 'opacity-60 ring-2 ring-primary/40'
                   )}
                 >
                   <div className="relative mb-2">
                     {p.imagen ? (
-                      <img src={p.imagen} alt={p.nombre} className="h-28 w-full rounded-lg object-cover" />
+                      // ⚠️ `draggable={false}`: sin esto el navegador arrastra **la foto** (su URL) y el
+                      // drop se queda sin el id del producto.
+                      <img src={p.imagen} alt={p.nombre} draggable={false} className="h-28 w-full rounded-lg object-cover" />
                     ) : (
                       <div className="flex h-28 w-full items-center justify-center rounded-lg bg-muted text-muted-foreground">
                         <ShoppingCart className="h-8 w-8" />
@@ -1765,7 +1794,25 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
           `<aside>` se encogía al alto de su contenido (auto), así que el `lg:h-full` del carrito no tenía
           contra qué resolverse y la columna entera scrolleaba con la página. Ahora se estira igual que el
           catálogo y el alto le llega de verdad. */}
-      <aside className="lg:h-full lg:min-h-0">
+      {/* 🖥️ **Zona de soltado del arrastre** (escritorio). 🔑 `onDragOver` con `preventDefault()` es lo que
+          **habilita** el drop: sin eso el navegador lo rechaza y nunca llega `onDrop`. Se suelta en la
+          columna entera —también con el carrito vacío, que en escritorio está siempre a la vista— y se
+          llama a `add()`, la misma puerta del clic (stock, presentación por defecto, promo y la guarda de
+          modo pedido). */}
+      <aside
+        className={cn('lg:h-full lg:min-h-0', arrastrando && 'rounded-2xl ring-2 ring-primary/60')}
+        onDragOver={(e) => {
+          if (!arrastrando) return
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'copy'
+        }}
+        onDrop={(e) => {
+          e.preventDefault()
+          const id = e.dataTransfer.getData('text/plain')
+          setArrastrando(null)
+          if (id) add(id)
+        }}
+      >
         <div
           className={cn(
             // 🔑 **Un solo bloque para las dos maquetas**, con el orden «celular primero, escritorio después»
