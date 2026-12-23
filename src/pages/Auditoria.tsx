@@ -183,13 +183,13 @@ export default function Auditoria() {
       </div>
 
       {/* Actividad (lo que hacen los usuarios) vs Errores (lo que falla) */}
-      <div className="flex gap-1.5 rounded-xl bg-muted p-1">
+      <div className="flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
         {([{ id: 'actividad', label: 'Actividad', icon: History }, { id: 'errores', label: 'Errores', icon: AlertTriangle }, { id: 'observabilidad', label: 'Observabilidad', icon: Gauge }, { id: 'estado', label: 'Estado', icon: Activity }, { id: 'datos', label: 'Mis Datos', icon: DatabaseBackup }] as const).map((t) => (
           <button
             key={t.id}
             onClick={() => setVista(t.id)}
             className={cn(
-              'flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold transition-colors cursor-pointer sm:text-sm',
+              'flex min-w-fit flex-1 whitespace-nowrap items-center justify-center gap-2 rounded-lg py-2 text-xs font-bold transition-colors cursor-pointer sm:text-sm',
               vista === t.id ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
             )}
           >

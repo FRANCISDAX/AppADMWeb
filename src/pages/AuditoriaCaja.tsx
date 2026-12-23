@@ -152,7 +152,7 @@ export function AuditoriaCaja() {
             className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
           />
         </div>
-        <div className="flex gap-1.5 rounded-xl bg-muted p-1">
+        <div className="flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
           {([
             { key: 'todos', label: 'Todos' },
             { key: 'con_diferencia', label: 'Con diferencia' },
@@ -161,7 +161,7 @@ export function AuditoriaCaja() {
             <button
               key={f.key}
               onClick={() => setFiltro(f.key)}
-              className={cn('rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer', filtro === f.key ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
+              className={cn('shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer', filtro === f.key ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
             >
               {f.label}
             </button>

@@ -1358,12 +1358,12 @@ function PromocionesTab() {
             </div>
             <div>
               <Label>Tipo</Label>
-              <div className="flex gap-1.5 rounded-xl bg-muted p-1">
+              <div className="flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
                 {TIPOS_PROMO.map((t) => (
                   <button
                     key={t.value}
                     onClick={() => setForm({ ...form, tipo: t.value as PromoForm['tipo'] })}
-                    className={cn('flex-1 rounded-lg py-1.5 text-xs font-bold cursor-pointer', form.tipo === t.value ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
+                    className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg py-1.5 text-xs font-bold cursor-pointer', form.tipo === t.value ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
                   >
                     {t.label}
                   </button>

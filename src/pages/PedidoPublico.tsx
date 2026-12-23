@@ -308,7 +308,7 @@ export function PedidoPublico() {
             </div>
             <div>
               <Label className="mb-1 block text-xs">¿Cómo lo querés?</Label>
-              <div className="flex gap-1 rounded-xl bg-muted p-1 text-sm">
+              <div className="flex gap-1 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none text-sm">
                 {(
                   [
                     { v: 'recojo', t: 'Recojo en tienda' },
@@ -320,7 +320,7 @@ export function PedidoPublico() {
                     type="button"
                     onClick={() => setEntrega(o.v)}
                     className={cn(
-                      'flex-1 cursor-pointer rounded-lg px-2 py-1.5 text-center',
+                      'min-w-fit flex-1 cursor-pointer whitespace-nowrap rounded-lg px-2 py-1.5 text-center',
                       entrega === o.v ? 'bg-background font-semibold shadow-sm' : 'text-muted-foreground',
                     )}
                   >

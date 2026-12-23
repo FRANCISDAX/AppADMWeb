@@ -90,12 +90,12 @@ export function ReporteTurnos() {
       </div>
 
       {/* Filtro por turno */}
-      <div className="flex gap-1.5 rounded-xl bg-muted p-1">
+      <div className="flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
         {(['todos', 'mañana', 'tarde'] as const).map((t) => (
           <button
             key={t}
             onClick={() => setFiltro(t)}
-            className={cn('flex-1 rounded-lg py-2 text-sm font-bold transition-colors cursor-pointer', filtro === t ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
+            className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg py-2 text-sm font-bold transition-colors cursor-pointer', filtro === t ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
           >
             {t === 'todos' ? 'Todos' : t === 'mañana' ? '🌅 Mañana' : '🌙 Tarde'}
           </button>

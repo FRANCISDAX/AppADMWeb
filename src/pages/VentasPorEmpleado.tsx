@@ -267,7 +267,7 @@ export function VentasPorEmpleado() {
       </div>
 
       {/* Filtros */}
-      <div className="flex gap-1.5 rounded-xl bg-muted p-1">
+      <div className="flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
         {([
           { key: 'todos', label: 'Todos' },
           { key: 'NV', label: 'NV' },
@@ -275,7 +275,7 @@ export function VentasPorEmpleado() {
           { key: 'FACTURA', label: 'Facturas' },
           { key: 'NC', label: 'NC' },
         ] as const).map((t) => (
-          <button key={t.key} onClick={() => setFiltro(t.key)} className={cn('rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer', filtro === t.key ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}>
+          <button key={t.key} onClick={() => setFiltro(t.key)} className={cn('shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer', filtro === t.key ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}>
             {t.label}
           </button>
         ))}

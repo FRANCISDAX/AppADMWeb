@@ -286,7 +286,7 @@ export function ReporteSire() {
     <div className="mx-auto max-w-5xl space-y-4">
       {/* 🔑 **Dos registros, una pantalla**: el de VENTAS (RVIE) y el de COMPRAS (RCE) son los dos libros que
           SUNAT pide en el SIRE. Cada uno tiene su propia tabla, sus totales y su export. */}
-      <div className="flex gap-1.5 rounded-xl bg-muted p-1">
+      <div className="flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
         {([
           { key: 'ventas', label: 'Ventas' },
           { key: 'compras', label: 'Compras' },
@@ -295,7 +295,7 @@ export function ReporteSire() {
             key={t.key}
             onClick={() => setTab(t.key)}
             className={cn(
-              'flex-1 rounded-lg px-3 py-2 text-sm font-bold transition-colors cursor-pointer',
+              'min-w-fit flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-bold transition-colors cursor-pointer',
               tab === t.key ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground',
             )}
           >
@@ -378,7 +378,7 @@ export function ReporteSire() {
       )}
 
       {/* Filtros */}
-      <div className="flex gap-1.5 rounded-xl bg-muted p-1">
+      <div className="flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
         {([
           { key: 'todos', label: 'Todos' },
           { key: 'BOLETA', label: 'Boletas' },
@@ -387,7 +387,7 @@ export function ReporteSire() {
           { key: 'ND', label: 'Notas Débito' },
           { key: 'RETIRO', label: 'Retiros' },
         ] as const).map((t) => (
-          <button key={t.key} onClick={() => setFiltro(t.key)} className={cn('rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer', filtro === t.key ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}>
+          <button key={t.key} onClick={() => setFiltro(t.key)} className={cn('shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer', filtro === t.key ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}>
             {t.label}
           </button>
         ))}

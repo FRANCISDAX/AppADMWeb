@@ -51,7 +51,7 @@ export function Proveedores() {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       {/* Tabs */}
-      <div className="flex gap-1 rounded-xl bg-muted p-1 text-xs">
+      <div className="flex gap-1 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none text-xs">
         {([
           ['lista', 'Lista', Truck],
           ['dashboard', 'Dashboard', LayoutDashboard],
@@ -59,7 +59,7 @@ export function Proveedores() {
           ['precios', 'Precios', TrendingUp],
           ['ranking', 'Ranking', Star],
         ] as const).map(([key, label, Icon]) => (
-          <button key={key} onClick={() => setTab(key)} className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 font-bold cursor-pointer transition-all ${tab === key ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+          <button key={key} onClick={() => setTab(key)} className={`flex min-w-fit flex-1 whitespace-nowrap items-center justify-center gap-1.5 rounded-lg py-2 font-bold cursor-pointer transition-all ${tab === key ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
             <Icon className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">{label}</span>
           </button>

@@ -142,7 +142,7 @@ export function RotacionInventario() {
     <div className="mx-auto max-w-5xl space-y-4">
       {/* Controles */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1.5 rounded-xl bg-muted p-1">
+        <div className="flex items-center gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
           {([
             { d: 7, tip: 'Análisis de los últimos 7 días. Detecta cambios recientes (picos o caídas de la semana).' },
             { d: 15, tip: 'Análisis de los últimos 15 días. Balance entre tendencia reciente y estable.' },
@@ -153,14 +153,14 @@ export function RotacionInventario() {
             <Tooltip key={d} content={<span className="text-center">{tip}</span>} side="bottom">
               <button
                 onClick={() => setDias(d)}
-                className={cn('rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer', dias === d ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
+                className={cn('shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer', dias === d ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
               >
                 {d}d
               </button>
             </Tooltip>
           ))}
         </div>
-        <div className="flex items-center gap-1.5 rounded-xl bg-muted p-1">
+        <div className="flex items-center gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
           {([
             { key: 'top', label: '🏆 Top 10', icon: Trophy, tip: 'Los 10 productos que más rotan. Son los que más se venden y generan movimiento.' },
             { key: 'bottom', label: '⚠️ Bottom 10', icon: AlertTriangle, tip: 'Los 10 productos que menos rotan. Podrían estar estancados o próximos a vencer.' },
@@ -169,7 +169,7 @@ export function RotacionInventario() {
             <Tooltip key={v.key} content={<span className="text-center">{v.tip}</span>} side="bottom">
               <button
                 onClick={() => setVista(v.key)}
-                className={cn('rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer', vista === v.key ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
+                className={cn('shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer', vista === v.key ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}
               >
                 {v.label}
               </button>

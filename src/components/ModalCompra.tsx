@@ -356,9 +356,9 @@ export function ModalCompra({ onClose, onGuardado }: { onClose: () => void; onGu
               </div>
             ) : (
               <>
-                <div className="mb-2 flex gap-1 rounded-xl bg-muted p-1 text-sm">
+                <div className="mb-2 flex gap-1 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none text-sm">
                   {(['buscar', 'manual', 'seleccionar'] as const).map((m) => (
-                    <button key={m} onClick={() => { setModoProv(m); setAvisoProv('') }} className={cn('flex-1 rounded-lg px-2 py-1.5 text-center cursor-pointer', modoProv === m ? 'bg-background shadow-sm font-semibold' : 'text-muted-foreground hover:text-foreground')}>
+                    <button key={m} onClick={() => { setModoProv(m); setAvisoProv('') }} className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-center cursor-pointer', modoProv === m ? 'bg-background shadow-sm font-semibold' : 'text-muted-foreground hover:text-foreground')}>
                       {m === 'buscar' ? 'Buscar RUC/DNI' : m === 'manual' ? 'Manual' : 'Guardados'}
                     </button>
                   ))}
@@ -439,14 +439,14 @@ export function ModalCompra({ onClose, onGuardado }: { onClose: () => void; onGu
           {/* Medio de pago */}
           <div>
             <Label className="mb-1 block">Medio de pago</Label>
-            <div className="flex gap-1 rounded-xl bg-muted p-1 text-sm">
+            <div className="flex gap-1 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none text-sm">
               {(['Transferencia', 'caja', 'credito'] as const).map((tp) => (
                 <button
                   key={tp}
                   onClick={() => setTipoPago(tp)}
                   type="button"
                   disabled={tp === 'caja' && !turnoId}
-                  className={cn('flex-1 rounded-lg px-3 py-1.5 text-center cursor-pointer transition-all disabled:cursor-not-allowed disabled:opacity-40', tipoPago === tp ? 'bg-background shadow-sm font-semibold' : 'text-muted-foreground hover:text-foreground')}
+                  className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-center cursor-pointer transition-all disabled:cursor-not-allowed disabled:opacity-40', tipoPago === tp ? 'bg-background shadow-sm font-semibold' : 'text-muted-foreground hover:text-foreground')}
                 >
                   {tp === 'caja' ? '💵 Efectivo (Caja)' : tp === 'credito' ? '📝 Por pagar' : '🏦 Transferencia'}
                 </button>

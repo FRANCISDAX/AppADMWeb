@@ -1003,9 +1003,9 @@ export function Reportes() {
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex gap-1.5 rounded-xl bg-muted p-1">
+            <div className="flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
               {SUNAT_TIPOS.map((t) => (
-                <button key={t.key} onClick={() => setFiltroTipo(t.key)} className={cn('rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer', filtroTipo === t.key ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}>
+                <button key={t.key} onClick={() => setFiltroTipo(t.key)} className={cn('shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer', filtroTipo === t.key ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}>
                   {t.label}
                 </button>
               ))}
@@ -1150,9 +1150,9 @@ export function Reportes() {
             <div className="space-y-3">
               <div>
                 <label className="text-sm font-medium">Tipo de pago</label>
-                <div className="mt-1 flex gap-1.5 rounded-xl bg-muted p-1">
+                <div className="mt-1 flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
                   {(['efectivo', 'transferencia'] as const).map((k) => (
-                    <button key={k} onClick={() => setCorregirTipo(k)} className={cn('flex-1 rounded-lg py-2 text-sm font-bold cursor-pointer', corregirTipo === k ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}>
+                    <button key={k} onClick={() => setCorregirTipo(k)} className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg py-2 text-sm font-bold cursor-pointer', corregirTipo === k ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}>
                       {k === 'efectivo' ? '💵 Efectivo' : '🏦 Transferencia'}
                     </button>
                   ))}

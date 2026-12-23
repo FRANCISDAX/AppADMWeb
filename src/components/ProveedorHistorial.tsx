@@ -285,11 +285,11 @@ export function ProveedorHistorial({
       )}
 
       {/* Tabs */}
-      <div className="flex gap-1 rounded-xl bg-muted p-1 text-xs">
-        <button onClick={() => setTab('compras')} className={`flex-1 rounded-lg py-1.5 font-bold cursor-pointer ${tab === 'compras' ? 'bg-background shadow-sm' : 'text-muted-foreground'}`}>
+      <div className="flex gap-1 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none text-xs">
+        <button onClick={() => setTab('compras')} className={`min-w-fit flex-1 whitespace-nowrap rounded-lg py-1.5 font-bold cursor-pointer ${tab === 'compras' ? 'bg-background shadow-sm' : 'text-muted-foreground'}`}>
           Compras ({compras.length})
         </button>
-        <button onClick={() => setTab('pagos')} className={`flex-1 rounded-lg py-1.5 font-bold cursor-pointer ${tab === 'pagos' ? 'bg-background shadow-sm' : 'text-muted-foreground'}`}>
+        <button onClick={() => setTab('pagos')} className={`min-w-fit flex-1 whitespace-nowrap rounded-lg py-1.5 font-bold cursor-pointer ${tab === 'pagos' ? 'bg-background shadow-sm' : 'text-muted-foreground'}`}>
           Pagos ({pagos.length})
         </button>
       </div>
