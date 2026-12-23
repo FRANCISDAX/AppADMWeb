@@ -23,6 +23,8 @@ import { dirname, join } from 'node:path'
 
 const aqui = dirname(fileURLToPath(import.meta.url))
 const pdv = readFileSync(join(aqui, '..', 'pages', 'Pdv.tsx'), 'utf8')
+/** El `Shell`: de ahí cuelga el PDV, y su alto es el que hace que `lg:h-full` resuelva. */
+const app = readFileSync(join(aqui, '..', 'App.tsx'), 'utf8')
 
 /**
  * El código sin los comentarios. Hace falta para las guardas que buscan clases: en `Pdv.tsx` hay comentarios
@@ -185,6 +187,38 @@ describe('🖥️ el catálogo y el carrito scrollean por separado (escritorio)'
     // ⚠️ El carrito NO puede volver a `lg:overflow-visible`: con eso el `flex-1` de la lista queda sin tope
     // y vuelve a scrollear la página entera.
     assert.doesNotMatch(codigo, /lg:overflow-visible/, 'el carrito no puede volver a `lg:overflow-visible`')
+  })
+
+  // ⚠️ **Un `h-full` solo sirve si TODA la cadena tiene alto.** El primer intento quedó en el aire por dos
+  // eslabones que no se ven en `Pdv.tsx`:
+  //   (1) el envoltorio `animate-slide-up` de `App.tsx` es `height: auto` ⇒ un porcentaje contra `auto`
+  //       vale `auto` y el `lg:h-full` de la raíz no resolvía: la página seguía scrolleando entera;
+  //   (2) el `<aside>` del carrito tenía `lg:self-start` ⇒ se encogía al alto de su contenido y el
+  //       `lg:h-full` del carrito tampoco tenía contra qué resolverse.
+  test('el alto le llega al PDV desde el Shell (el envoltorio de la pantalla lo hereda)', () => {
+    // `h-full` de la raíz es un porcentaje: solo resuelve contra un padre con alto DEFINIDO.
+    assert.match(
+      app,
+      /<main className="flex-1 overflow-y-auto/,
+      '`<main>` tiene que seguir siendo `flex-1` de un contenedor con alto: es la fuente de la altura'
+    )
+    assert.match(
+      app,
+      /className=\{cn\('animate-slide-up', seccion === 'pdv' && 'lg:h-full'\)\}/,
+      'el envoltorio de la pantalla tiene que darle `lg:h-full` al PDV (si no, el `h-full` de adentro no resuelve)'
+    )
+  })
+
+  test('el `<aside>` del carrito se estira: nada de `lg:self-start`', () => {
+    const aside = codigo.match(/<aside className="([^"]*)"/)
+    assert.ok(aside, 'no se encontró el `<aside>` del carrito en `Pdv.tsx`')
+    // Se mira SOLO el `className` del `<aside>`: así el comentario que explica el bug no cuenta como código.
+    assert.doesNotMatch(
+      aside[1],
+      /self-start/,
+      '`lg:self-start` deja el `<aside>` en `height: auto` y el `lg:h-full` del carrito deja de resolver'
+    )
+    assert.match(aside[1], /lg:h-full lg:min-h-0/, 'el `<aside>` del carrito tiene que estirarse a lo alto de la fila')
   })
 
   test('el celular sigue igual: la hoja scrollea entera y la barra fija queda', () => {

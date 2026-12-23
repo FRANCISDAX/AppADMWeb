@@ -373,7 +373,10 @@ function Shell() {
             ) : (
               <React.Suspense fallback={<LoadingSquare />}>
                 <ErrorBoundary key={seccion} contexto={`pantalla:${seccion}`}>
-                  <div key={seccion} className="animate-slide-up">
+                  {/* ⚠️ El alto tiene que llegar hasta el PDV: este envoltorio es `height: auto`, así que un
+                      `h-full` adentro **no resuelve** (un porcentaje contra `auto` vale `auto`) y la página
+                      vuelve a scrollear entera. Solo el PDV pide el alto completo, y solo en escritorio (`lg`). */}
+                  <div key={seccion} className={cn('animate-slide-up', seccion === 'pdv' && 'lg:h-full')}>
                   {seccion === 'pdv' ? (
                     // 🔑 El PDV **no** abre turnos: avisa que no hay uno abierto y lleva a **Turnos**, donde se
                     // declara el monto inicial (la base del arqueo). Sin el permiso `turnos`, no ofrece el botón.

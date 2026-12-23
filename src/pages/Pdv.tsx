@@ -1761,7 +1761,11 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
         />
       )}
 
-      <aside className="lg:self-start">
+      {/* ⚠️ **`lg:self-start` estaba acá y rompía el scroll propio del carrito**: con `self-start` el
+          `<aside>` se encogía al alto de su contenido (auto), así que el `lg:h-full` del carrito no tenía
+          contra qué resolverse y la columna entera scrolleaba con la página. Ahora se estira igual que el
+          catálogo y el alto le llega de verdad. */}
+      <aside className="lg:h-full lg:min-h-0">
         <div
           className={cn(
             // 🔑 **Un solo bloque para las dos maquetas**, con el orden «celular primero, escritorio después»
