@@ -20,7 +20,8 @@ import { crearNotaCreditoDebito } from '@/services/notas'
 import { buscarTurnoAbierto } from '@/services/turnos'
 import { generarConsolidado } from '@/services/consolidado'
 import { ListaPaginada } from '@/components/ListaPaginada'
-import { DescargarArchivosSunat } from '@/components/DescargarArchivosSunat'
+import { useAccionesArchivosSunat } from '@/hooks/use-acciones-sunat'
+import { AccionesDeFila, type AccionMenu } from '@/components/ui/menu-acciones'
 import { ReporteAvisosYape } from '@/components/ReporteAvisosYape'
 import { PaginadorControles } from '@/components/PaginadorControles'
 import { EditarClienteModal } from '@/components/EditarClienteModal'
@@ -593,6 +594,70 @@ export function Reportes() {
 
   const Row = ({ d, sunat, mostrarAcciones = false }: { d: Doc; sunat?: boolean; mostrarAcciones?: boolean }) => {
     const esRetiro = esRetiroDe(d)
+    // 🖱️ Las acciones del comprobante, en UNA lista: las **dos primeras** quedan a la vista (PDF y A4) y
+    // el resto entra en el `⋯` (`AccionesDeFila`). ⚠️ Las condiciones son las de siempre: NC/ND solo si
+    // está aceptada, Enviar solo si no lo está, Pago solo si se puede corregir, XML/CDR solo con permiso.
+    const archivosSunat = useAccionesArchivosSunat(d, cfg?.ruc)
+    const acciones: AccionMenu[] = [
+      { id: 'pdf', label: 'PDF', icon: <Printer className="h-3.5 w-3.5" />, onClick: () => verPDF(d) },
+      {
+        id: 'a4',
+        label: 'A4',
+        labelMenu: 'A4 para correo o WhatsApp',
+        icon: a4Id === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />,
+        onClick: () => verPDFA4(d),
+        disabled: a4Id === d.id,
+        title: 'A4 para enviar por correo o WhatsApp',
+      },
+      // 🔑 El retiro se imprime con el **mismo PDF** que las demás boletas/facturas: el título sale del
+      // comprobante real y debajo de los totales va la leyenda con el valor referencial.
+    ]
+    // ⚠️ En la lista de SUNAT **el retiro no se comparte**: no tiene a quién mandársele (es una
+    // transferencia gratuita o un retiro de bienes propios). En Notas de Venta siempre está.
+    if (!sunat || !esRetiro) {
+      acciones.push({ id: 'compartir', label: 'Enviar', labelMenu: 'Compartir el A4 (WhatsApp, correo)', icon: <Share2 className="h-3.5 w-3.5" />, onClick: () => enviarPDFA4(d), disabled: a4Id === d.id, title: 'Compartir el A4 (WhatsApp, correo)' })
+    }
+    if (sunat) {
+      if (!esRetiro && (d.tipoDoc === 'BOLETA' || d.tipoDoc === 'FACTURA') && d.sunat?.estado === 'aceptado') {
+        acciones.push(
+          { id: 'nc', label: 'NC', labelMenu: 'Nota de Crédito', onClick: () => abrirNota(d, 'NC'), className: 'text-amber-600' },
+          { id: 'nd', label: 'ND', labelMenu: 'Nota de Débito', onClick: () => abrirNota(d, 'ND'), className: 'text-pink-600' },
+        )
+      }
+      if (d.tipoDoc === 'BOLETA' || d.tipoDoc === 'FACTURA' || esRetiro) {
+        const enviando = enviandoId === d.id
+        const listo = d.sunat?.estado === 'aceptado'
+        acciones.push({
+          id: 'sunat',
+          label: enviando ? 'Enviando…' : listo ? 'Enviado' : 'Enviar',
+          labelMenu: enviando ? 'Enviando…' : listo ? 'Enviado a SUNAT' : 'Enviar a SUNAT',
+          icon: enviando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />,
+          onClick: () => enviarDoc(d),
+          disabled: enviando || listo,
+        })
+      }
+      if (d.tipoDoc === 'NC' || d.tipoDoc === 'ND') {
+        const enviando = enviandoId === d.id
+        const listo = d.sunat?.estado === 'aceptado'
+        acciones.push({
+          id: 'sunat',
+          label: enviando ? 'Enviando…' : listo ? 'Enviado' : 'Enviar',
+          labelMenu: enviando ? 'Enviando…' : listo ? 'Enviado a SUNAT' : 'Enviar la nota a SUNAT',
+          icon: enviando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />,
+          onClick: () => enviarNota(d),
+          disabled: enviando || listo,
+        })
+      }
+      // 🔑 Bajar el XML y el CDR del envío (permiso `descargarXmlSunat`): es lo que pide el contador.
+      acciones.push(...archivosSunat)
+      if (puedeCorregir(d)) {
+        acciones.push({ id: 'pago', label: 'Pago', labelMenu: 'Corregir el medio de pago', icon: <Wallet className="h-3.5 w-3.5" />, onClick: () => abrirCorregir(d) })
+      }
+    } else if (d.estado !== 'anulada' && mostrarAcciones) {
+      if (puedeCorregir(d)) acciones.push({ id: 'pago', label: 'Pago', labelMenu: 'Corregir el medio de pago', icon: <Wallet className="h-3.5 w-3.5" />, onClick: () => abrirCorregir(d) })
+      if (puedeEditarCliente(d)) acciones.push({ id: 'cliente', label: 'Cliente', labelMenu: 'Cambiar el cliente', icon: <UserRound className="h-3.5 w-3.5" />, onClick: () => setClienteDoc(d) })
+      if (puedeAnular(d)) acciones.push({ id: 'anular', label: 'Anular', labelMenu: 'Anular el documento', icon: <Trash2 className="h-3.5 w-3.5" />, className: 'text-destructive', onClick: () => abrirAnular(d) })
+    }
     return (
     <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm hover:bg-muted/40", d.estado === 'anulada' && "opacity-50")}>
       {/* min-w: el número del comprobante (B001-00000123) no debe partirse en dos
@@ -618,43 +683,11 @@ export function Reportes() {
       {sunat ? (
         <>
           <Badge variant={badgeSunat(d).variant} title={badgeSunat(d).tooltip || undefined}>{badgeSunat(d).label}</Badge>
-          <div className="flex min-w-0 flex-wrap justify-end gap-1.5">
-            {/* 🔑 El retiro se imprime con el **mismo PDF** que las demás boletas/facturas: el título sale
-                del comprobante real y debajo de los totales va la leyenda con el valor referencial. */}
-            <Button variant="outline" size="sm" onClick={() => verPDF(d)}><Printer className="h-3.5 w-3.5" /> PDF</Button>
-            <Button variant="outline" size="sm" onClick={() => verPDFA4(d)} disabled={a4Id === d.id} title="A4 para enviar por correo o WhatsApp">
-              {a4Id === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />} A4
-            </Button>
-            {!esRetiro && (
-              <Button variant="outline" size="sm" onClick={() => enviarPDFA4(d)} disabled={a4Id === d.id} title="Compartir el A4 (WhatsApp, correo)">
-                <Share2 className="h-3.5 w-3.5" /> Enviar
-              </Button>
-            )}
-            {(d.tipoDoc === 'BOLETA' || d.tipoDoc === 'FACTURA') && d.sunat?.estado === 'aceptado' && (
-              <>
-                <Button variant="outline" size="sm" className="text-amber-600" onClick={() => abrirNota(d, 'NC')}>NC</Button>
-                <Button variant="outline" size="sm" className="text-pink-600" onClick={() => abrirNota(d, 'ND')}>ND</Button>
-              </>
-            )}
-            {(d.tipoDoc === 'BOLETA' || d.tipoDoc === 'FACTURA' || esRetiro) && (
-              <Button variant="outline" size="sm" onClick={() => enviarDoc(d)} disabled={enviandoId === d.id || d.sunat?.estado === 'aceptado'}>
-                {enviandoId === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} {enviandoId === d.id ? 'Enviando…' : d.sunat?.estado === 'aceptado' ? 'Enviado' : 'Enviar'}
-              </Button>
-            )}
-            {(d.tipoDoc === 'NC' || d.tipoDoc === 'ND') && (
-              <Button variant="outline" size="sm" onClick={() => enviarNota(d)} disabled={enviandoId === d.id || d.sunat?.estado === 'aceptado'}>
-                {enviandoId === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} {enviandoId === d.id ? 'Enviando…' : d.sunat?.estado === 'aceptado' ? 'Enviado' : 'Enviar'}
-              </Button>
-            )}
-            {/* 🔑 Bajar el XML y el CDR del envío (permiso `descargarXmlSunat`): es lo que pide el contador. */}
-            <DescargarArchivosSunat doc={d} ruc={cfg?.ruc} />
-            {puedeCorregir(d) && (
-              <Button variant="outline" size="sm" onClick={() => abrirCorregir(d)}><Wallet className="h-3.5 w-3.5" /> Pago</Button>
-            )}
-          </div>
+          {/* PDF y A4 a la vista; el resto (NC, ND, Enviar a SUNAT, XML, CDR, Pago) en el `⋯`. */}
+          <AccionesDeFila acciones={acciones} />
         </>
       ) : (
-        <span className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
           {d.estado === 'anulada' && (
             <span className="rounded-md bg-red-100 px-2 py-1 text-[11px] font-bold text-red-700 dark:bg-red-500/15 dark:text-red-300">
               ANULADA
@@ -665,23 +698,9 @@ export function Reportes() {
               Boleta {nvBoleta(d)}
             </span>
           )}
-          <Button variant="outline" size="sm" onClick={() => verPDF(d)}><Printer className="h-3.5 w-3.5" /> PDF</Button>
-          <Button variant="outline" size="sm" onClick={() => verPDFA4(d)} disabled={a4Id === d.id} title="A4 para enviar por correo o WhatsApp">
-            {a4Id === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />} A4
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => enviarPDFA4(d)} disabled={a4Id === d.id} title="Compartir el A4 (WhatsApp, correo)">
-            <Share2 className="h-3.5 w-3.5" /> Enviar
-          </Button>
-          {d.estado !== 'anulada' && mostrarAcciones && puedeCorregir(d) && (
-            <Button variant="outline" size="sm" onClick={() => abrirCorregir(d)}><Wallet className="h-3.5 w-3.5" /> Pago</Button>
-          )}
-          {d.estado !== 'anulada' && mostrarAcciones && puedeEditarCliente(d) && (
-            <Button variant="outline" size="sm" onClick={() => setClienteDoc(d)}><UserRound className="h-3.5 w-3.5" /> Cliente</Button>
-          )}
-          {d.estado !== 'anulada' && mostrarAcciones && puedeAnular(d) && (
-            <Button variant="outline" size="sm" className="text-destructive" onClick={() => abrirAnular(d)}><Trash2 className="h-3.5 w-3.5" /> Anular</Button>
-          )}
-        </span>
+          {/* PDF y A4 a la vista; Compartir A4 / Pago / Cliente / Anular en el `⋯`. */}
+          <AccionesDeFila acciones={acciones} />
+        </div>
       )}
     </div>
     )

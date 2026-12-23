@@ -171,10 +171,16 @@ describe('🛡️ el permiso «descargarXmlSunat» existe y se puede asignar', (
   })
 
   it('el botón respeta el permiso (y no se muestra el archivo de otro)', () => {
+    // 🔑 La lógica vive en el hook (`hooks/use-acciones-sunat.ts`) y la usan el botón y el `⋯` de las
+    // filas de Reportes: se revisan los DOS, así no queda una puerta sin el permiso.
+    const hook = readFileSync(join(aca, '..', 'hooks', 'use-acciones-sunat.tsx'), 'utf8')
     const componente = readFileSync(join(aca, '..', 'components', 'DescargarArchivosSunat.tsx'), 'utf8')
-    assert.match(componente, /tienePermiso\('descargarXmlSunat'\)/)
-    assert.match(componente, /archivosDeDocumento\(/)
+    assert.match(hook, /tienePermiso\('descargarXmlSunat'\)/)
+    assert.match(hook, /archivosDeDocumento\(/)
     // ⚠️ Un XML con BOM al principio es inválido: el archivo tiene que salir sin BOM.
-    assert.match(componente, /\{ bom: false \}/)
+    assert.match(hook, /\{ bom: false \}/)
+    // Y el componente dibuja lo que el hook devuelve (no reimplementa la descarga).
+    assert.match(componente, /useAccionesArchivosSunat\(doc, ruc\)/)
+    assert.doesNotMatch(componente, /descargarArchivo\(/, 'la descarga no se duplica en el componente')
   })
 })
