@@ -1775,7 +1775,12 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
             // navegador viejo **descarta entera** y dejaría el carrito suelto abajo del catálogo.
             'flex-col rounded-t-2xl border bg-card',
             'fixed inset-x-0 bottom-0 z-40 max-h-[88vh] overflow-y-auto shadow-2xl',
-            'lg:static lg:z-auto lg:h-full lg:max-h-none lg:min-h-0 lg:overflow-hidden lg:rounded-2xl lg:shadow-card',
+            // 🖥️ En escritorio la columna tiene alto propio y **scrollea su contenido entero**. ⚠️ Con
+            // `lg:overflow-hidden` y **sólo** la lista de items scrolleando (`flex-1 min-h-0`) el resto
+            // del carrito (comprobante, cliente, envío, pagos, **total y botón de cobrar**) quedaba
+            // recortado y fuera de alcance: con pocos items la lista se comprimía a 0 y no había forma
+            // de llegar al total. Una sola barra por columna, como la hoja del celular.
+            'lg:static lg:z-auto lg:h-full lg:max-h-none lg:min-h-0 lg:overflow-y-auto lg:rounded-2xl lg:shadow-card',
             // Cerrado en el celular = no se dibuja; en el escritorio la columna está siempre.
             carritoAbierto ? 'flex' : 'hidden lg:flex'
           )}
@@ -2112,13 +2117,14 @@ export function Pdv({ onIrATurnos }: { onIrATurnos?: () => void }) {
             </div>
           )}
 
-          {/* ⚠️ **En el celular esta lista NO puede ser `flex-1 min-h-0`**: la hoja ya tiene
-              `max-h-[88vh]` y el resto (Cliente + Envío + Descuentos + total + botones) ocupa más que
-              eso, así que el `min-h-0` comprimía la lista a ~0 px y del renglón solo asomaba el nombre
-              del producto («HUEVOS»), pisando el bloque de Envío. Ahora **en el celular scrollea la hoja
-              entera** (una sola barra de scroll) y el scroll interno de la lista queda sólo desde `lg`,
-              donde la columna no tiene tope de altura. */}
-          <div className="divide-y px-5 py-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+          {/* ⚠️ **Esta lista NUNCA es un `flex-1 min-h-0` con su propio scroll**: scrollea **el carrito
+              entero** (la hoja del celular y la columna de escritorio), una sola barra.
+              📌 Dos bugs con la misma causa: (a) en el celular, con `min-h-0` la lista se comprimía a
+              ~0 px y del renglón solo asomaba el nombre («HUEVOS»), pisando el bloque de Envío; (b) en
+              escritorio, con la columna en `lg:overflow-hidden` y solo la lista scrolleando, el resto
+              (comprobante, cliente, envío, pagos, **total y botón**) quedaba recortado y sin forma de
+              llegar. La regla es una: **quien tiene alto propio scrollea, y scrollea todo su contenido**. */}
+          <div className="divide-y px-5 py-2">
             {pedidoActivo ? (
               <>
                 {pedidoActivo.items.map((it, i) => (

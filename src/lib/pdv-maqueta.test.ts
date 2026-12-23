@@ -138,16 +138,19 @@ describe('el carrito del PDV en celular', () => {
     // `max-h-[88vh]`; como Cliente + Envío + Descuentos + total + botones ya ocupan más que esos 88vh,
     // el `min-h-0` dejaba que **la lista se comprimiera a ~0 px**. ⚠️ No era de las variantes: era de
     // la altura (también aplastaba los productos sin variantes).
-    // Regla: en el celular scrollea **la hoja entera**; el scroll interno de la lista, sólo desde `lg`.
+    // Regla: **scrollea el carrito entero** (una sola barra, en el celular y en escritorio) y la lista
+    // de items NO tiene scroll propio. 📌 En escritorio la columna con `lg:overflow-hidden` y solo la
+    // lista scrolleando dejaba **recortados** comprobante, cliente, envío, pagos, total y botón: con
+    // pocos items la lista se comprimía a 0 y no había manera de llegar al total.
     assert.doesNotMatch(
       codigo,
       /className="flex-1 min-h-0 overflow-y-auto[^"]*"/,
-      'la lista de items no puede ser `flex-1 min-h-0` sin prefijo `lg:` (se aplasta en la hoja)'
+      'la lista de items no puede ser `flex-1 min-h-0` (se aplasta dentro de la hoja)'
     )
     assert.match(
       codigo,
-      /className="divide-y px-5 py-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto"/,
-      'el scroll interno de la lista de items tiene que ser sólo desde `lg`'
+      /className="divide-y px-5 py-2"/,
+      'la lista de items no lleva scroll propio: scrollea el carrito (si no, el resto queda recortado)'
     )
     // Y la hoja del celular sigue scrolleando entera: es la que da la altura cuando la lista no la tiene.
     assert.match(codigo, /max-h-\[88vh\] overflow-y-auto/)
@@ -178,14 +181,19 @@ describe('🖥️ el catálogo y el carrito scrollean por separado (escritorio)'
     )
   })
 
-  test('el carrito tiene alto acotado y scrollea SU lista, no la hoja', () => {
+  test('el carrito tiene alto propio y scrollea SU contenido entero (no solo la lista de items)', () => {
+    // Se mira SOLO el literal de clases del carrito: así los comentarios que nombran el bug no cuentan.
+    const clases = codigo.match(/'lg:static[^']*'/)
+    assert.ok(clases, 'no se encontró el bloque de clases `lg:` del carrito en `Pdv.tsx`')
     assert.match(
-      codigo,
-      /lg:static lg:z-auto lg:h-full lg:max-h-none lg:min-h-0 lg:overflow-hidden/,
-      'el carrito necesita `lg:h-full lg:min-h-0 lg:overflow-hidden`: sin alto, su lista nunca scrollea'
+      clases[0],
+      /lg:h-full lg:max-h-none lg:min-h-0 lg:overflow-y-auto/,
+      'el carrito necesita `lg:h-full lg:min-h-0 lg:overflow-y-auto`: sin alto scrollea la página, y recortando se pierde el total'
     )
-    // ⚠️ El carrito NO puede volver a `lg:overflow-visible`: con eso el `flex-1` de la lista queda sin tope
-    // y vuelve a scrollear la página entera.
+    // ⚠️ `lg:overflow-hidden` fue el bug: recortaba comprobante, cliente, envío, pagos, **total y botón**
+    // (lo único que scrolleaba era la lista de items, y con pocos items se comprimía a 0).
+    assert.doesNotMatch(clases[0], /overflow-hidden/, 'la columna del carrito no puede recortar su contenido')
+    // ⚠️ `lg:overflow-visible` devuelve el scroll a la página entera (el bug original).
     assert.doesNotMatch(codigo, /lg:overflow-visible/, 'el carrito no puede volver a `lg:overflow-visible`')
   })
 
