@@ -87,8 +87,29 @@ describe('⋯ acciones de una fila de comprobante', () => {
     )
   })
 
+  // 📌 **«En retiro sin cobro, si presiono los 3 puntos no hace nada»** (usuario). El menú **sí** abría
+  // (`aria-expanded: true` y el panel en el DOM), pero quedaba **invisible**: las listas de Reportes viven
+  // dentro de tarjetas con `overflow-hidden` y el panel era `absolute` **dentro** de la fila, así que se
+  // recortaba. Ahora se dibuja en un **portal** en `document.body` con `position: fixed`, ubicado midiendo
+  // el botón: pegado a su derecha, con margen del viewport y **hacia arriba** si abajo no entra. También se
+  // cierra si la lista scrollea o cambia el tamaño de la ventana (un panel fijo quedaría lejos del botón).
+  test('el panel va en un portal con `position: fixed` (si no, la tarjeta lo recorta)', () => {
+    assert.match(menu, /import \{ createPortal \} from 'react-dom'/, 'hace falta `createPortal`')
+    assert.match(menu, /createPortal\(/, 'el panel tiene que ir por portal')
+    assert.match(menu, /document\.body\s*\)/, 'el portal va al `body`, afuera de la tarjeta con `overflow-hidden`')
+    assert.match(menu, /position: 'fixed'/, 'el panel se posiciona con `fixed` (no `absolute` dentro de la fila)')
+    assert.doesNotMatch(menu, /className="absolute /, 'el panel no puede volver a ser `absolute` dentro de la fila')
+    // La posición sale de medir el botón: a la derecha, con margen, y arriba si abajo no entra.
+    assert.match(menu, /getBoundingClientRect\(\)/, 'la posición sale del rectángulo del botón')
+    assert.match(menu, /window\.innerWidth - ANCHO_PANEL - MARGEN_VIEWPORT/, 'se recorta contra el borde derecho de la ventana')
+    assert.match(menu, /bottom: window\.innerHeight - r\.top \+ MARGEN_VIEWPORT/, 'si abajo no entra, abre hacia arriba')
+    // Y se cierra cuando la lista se mueve o cambia el tamaño de la ventana.
+    assert.match(menu, /addEventListener\('scroll', alMover, true\)/, 'tiene que cerrarse al scrollear la lista')
+    assert.match(menu, /addEventListener\('resize', alMover\)/, 'y al cambiar el tamaño de la ventana')
+  })
+
   test('el menú tiene aire a los costados y los íconos se ven', () => {
-    assert.match(menu, /className="absolute right-0 z-50 mt-2 w-60[^"]*"/, 'el panel arranca con `p-2` y `w-60`, separado del botón')
+    assert.match(menu, /MARGEN_VIEWPORT = 8/, 'el panel guarda 8 px de margen con el botón y el borde')
     assert.match(menu, /rounded-lg px-3 py-2 text-left/, 'los ítems llevan `px-3 py-2` (no pegados al borde)')
     // 🔑 El ícono mide lo mismo que la línea de texto y **hereda el color del ítem**: nada de gris/opacidad.
     assert.match(menu, /flex h-4 w-4 shrink-0 items-center justify-center">\{a\.icon\}/, 'el ícono va en una caja de 16 px, a color')
