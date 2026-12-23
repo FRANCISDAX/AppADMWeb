@@ -286,7 +286,7 @@ export function ReporteSire() {
     <div className="mx-auto max-w-5xl space-y-4">
       {/* 🔑 **Dos registros, una pantalla**: el de VENTAS (RVIE) y el de COMPRAS (RCE) son los dos libros que
           SUNAT pide en el SIRE. Cada uno tiene su propia tabla, sus totales y su export. */}
-      <div className="flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
+      <div className="flex gap-1.5 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll">
         {([
           { key: 'ventas', label: 'Ventas' },
           { key: 'compras', label: 'Compras' },
@@ -378,7 +378,7 @@ export function ReporteSire() {
       )}
 
       {/* Filtros */}
-      <div className="flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
+      <div className="flex gap-1.5 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll">
         {([
           { key: 'todos', label: 'Todos' },
           { key: 'BOLETA', label: 'Boletas' },

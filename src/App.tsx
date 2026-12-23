@@ -7,6 +7,7 @@ import { useModoTactil } from '@/hooks/use-modo-tactil'
 import { etiquetaModoTactil, textoAvisoModoTactil, textoModoTactil } from '@/lib/modo-tactil'
 import { useSunatAuto } from '@/hooks/use-sunat-auto'
 import { registrarEvento, useMetricas } from '@/hooks/use-metricas'
+import { CLASE_TIRA, desplazamientoDeRueda } from '@/lib/tira-scroll'
 import { usePublicarCatalogo } from '@/hooks/use-publicar-catalogo'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -170,6 +171,30 @@ function Shell() {
       window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onOffline)
     }
+  }, [])
+
+  // 🖱️ **La rueda del mouse mueve las tiras de pestañas** (`overflow-x-auto`). 📌 Reporte repetido del
+  // usuario: en *Auditoría* y en *Facturación → Registro SUNAT* las pestañas «no tienen scroll». Tenían
+  // `overflow-x-auto`, pero con la barra oculta y un mouse común **no había manera de moverlas** (la rueda
+  // scrollea la página; `Shift` + rueda no lo adivina nadie). 🔑 Una sola regla —`desplazamientoDeRueda`
+  // (`lib/tira-scroll.ts`)— y un solo listener delegado, así que vale para *toda* tira con `tira-scroll`.
+  // ⚠️ `passive: false` es obligatorio: con el listener pasivo, `preventDefault()` no tiene efecto.
+  React.useEffect(() => {
+    function alRodar(e: WheelEvent) {
+      // `Ctrl` + rueda es zoom del navegador: no se toca.
+      if (e.ctrlKey) return
+      const objetivo = e.target
+      if (!(objetivo instanceof Element)) return
+      const tira = objetivo.closest(`.${CLASE_TIRA}`)
+      if (!(tira instanceof HTMLElement)) return
+      const r = desplazamientoDeRueda(e.deltaY, e.deltaX, tira)
+      if (!r) return
+      tira.scrollLeft = r.scrollLeft
+      // Si la tira ya llegó al final, `frenar` es false y la página sigue scrolleando: sin trampa.
+      if (r.frenar) e.preventDefault()
+    }
+    window.addEventListener('wheel', alRodar, { passive: false })
+    return () => window.removeEventListener('wheel', alRodar)
   }, [])
 
   // Cierre de sesión por inactividad: si no hay actividad (mouse/teclado/touch)

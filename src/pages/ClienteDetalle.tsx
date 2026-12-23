@@ -226,7 +226,7 @@ export function ClienteDetalle({ clave, nuevo, onBack }: { clave?: string; nuevo
         <div className="grid grid-cols-2 gap-3">
           <div>
             <Label>Tipo de documento</Label>
-            <div className="flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
+            <div className="flex gap-1.5 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll">
               {['dni', 'ruc'].map((k) => (
                 <button key={k} onClick={() => setF('tipoDoc', k)} className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg py-1.5 text-xs font-bold cursor-pointer', form.tipoDoc === k ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}>
                   {k.toUpperCase()}
@@ -247,14 +247,14 @@ export function ClienteDetalle({ clave, nuevo, onBack }: { clave?: string; nuevo
 
         <div>
           <Label className="mb-1 block">Preferencias</Label>
-          <div className="flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
+          <div className="flex gap-1.5 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll">
             {['boleta', 'factura'].map((k) => (
               <button key={k} onClick={() => setF('tipoDocDefecto', k)} className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg py-1.5 text-xs font-bold cursor-pointer', form.tipoDocDefecto === k ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}>
                 {k === 'boleta' ? '🧾 Boleta' : '📄 Factura'}
               </button>
             ))}
           </div>
-          <div className="mt-1.5 flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
+          <div className="mt-1.5 flex gap-1.5 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll">
             {(cfg.listasPrecios ?? []).map((l) => (
               <button key={l.id} onClick={() => setF('listaPrecio', l.id)} className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg py-1.5 text-xs font-bold cursor-pointer', form.listaPrecio === l.id ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}>
                 {l.nombre}
@@ -546,7 +546,7 @@ export function ClienteDetalle({ clave, nuevo, onBack }: { clave?: string; nuevo
               </div>
               <div>
                 <Label>Tipo de pago</Label>
-                <div className="flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
+                <div className="flex gap-1.5 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll">
                   {['efectivo', 'transferencia', 'yape', 'plin'].map((k) => (
                     <button key={k} onClick={() => { setCobroTipo(k); if (k === 'efectivo') setCobroOperacion('') }} className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg py-1.5 text-xs font-bold cursor-pointer', cobroTipo === k ? 'bg-white text-primary shadow-sm' : 'text-muted-foreground')}>{k}</button>
                   ))}

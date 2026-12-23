@@ -224,7 +224,7 @@ export function ProveedorDetalle({ clave, nuevo, onBack }: { clave?: string; nue
         <div className="grid grid-cols-3 gap-3">
           <div>
             <Label>Tipo</Label>
-            <div className="mt-1 flex gap-1 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
+            <div className="mt-1 flex gap-1 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll">
               {(['RUC', 'DNI'] as const).map((t) => (
                 <button key={t} onClick={() => setForm({ ...form, tipoDocumento: t })} disabled={!editando}
                   className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg py-1.5 text-xs font-bold cursor-pointer', form.tipoDocumento === t ? 'bg-background shadow-sm' : 'text-muted-foreground')}>

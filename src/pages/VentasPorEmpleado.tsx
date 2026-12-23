@@ -267,7 +267,7 @@ export function VentasPorEmpleado() {
       </div>
 
       {/* Filtros */}
-      <div className="flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
+      <div className="flex gap-1.5 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll">
         {([
           { key: 'todos', label: 'Todos' },
           { key: 'NV', label: 'NV' },

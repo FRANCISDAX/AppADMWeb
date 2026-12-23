@@ -356,7 +356,7 @@ export function ModalCompra({ onClose, onGuardado }: { onClose: () => void; onGu
               </div>
             ) : (
               <>
-                <div className="mb-2 flex gap-1 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none text-sm">
+                <div className="mb-2 flex gap-1 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll text-sm">
                   {(['buscar', 'manual', 'seleccionar'] as const).map((m) => (
                     <button key={m} onClick={() => { setModoProv(m); setAvisoProv('') }} className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg px-2 py-1.5 text-center cursor-pointer', modoProv === m ? 'bg-background shadow-sm font-semibold' : 'text-muted-foreground hover:text-foreground')}>
                       {m === 'buscar' ? 'Buscar RUC/DNI' : m === 'manual' ? 'Manual' : 'Guardados'}
@@ -439,7 +439,7 @@ export function ModalCompra({ onClose, onGuardado }: { onClose: () => void; onGu
           {/* Medio de pago */}
           <div>
             <Label className="mb-1 block">Medio de pago</Label>
-            <div className="flex gap-1 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none text-sm">
+            <div className="flex gap-1 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll text-sm">
               {(['Transferencia', 'caja', 'credito'] as const).map((tp) => (
                 <button
                   key={tp}

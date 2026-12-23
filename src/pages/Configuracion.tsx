@@ -179,7 +179,7 @@ export function Configuracion() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <div className="flex gap-1.5 overflow-x-auto rounded-xl bg-muted p-1 scrollbar-none">
+      <div className="flex gap-1.5 overflow-x-auto min-w-0 max-w-full rounded-xl bg-muted p-1 tira-scroll">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -1358,7 +1358,7 @@ function PromocionesTab() {
             </div>
             <div>
               <Label>Tipo</Label>
-              <div className="flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
+              <div className="flex gap-1.5 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll">
                 {TIPOS_PROMO.map((t) => (
                   <button
                     key={t.value}

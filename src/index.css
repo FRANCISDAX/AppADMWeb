@@ -79,6 +79,25 @@
   .scrollbar-none::-webkit-scrollbar {
     display: none;
   }
+  /* 🖱️ Tiras de pestañas: **barra fina VISIBLE** (en vez de `scrollbar-none`). 📌 El usuario reportó dos
+     veces que las pestañas «no tienen scroll»: la barra oculta dejaba la tira sin forma de moverse con un
+     mouse común. La rueda la mueve por JS (`lib/tira-scroll.ts` + el listener de `App.tsx`); esta barra es
+     la señal de que hay más pestañas a los costados. */
+  .tira-scroll {
+    -ms-overflow-style: auto;
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+  .tira-scroll::-webkit-scrollbar {
+    height: 6px;
+  }
+  .tira-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .tira-scroll::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--border));
+    border-radius: 9999px;
+  }
 }
 
 @layer base {

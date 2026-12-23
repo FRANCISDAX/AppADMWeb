@@ -49,18 +49,48 @@ describe('🧭 las tiras de pestañas scrollean horizontalmente', () => {
     assert.ok(tiras.length >= 15, `se esperaban muchas tiras de pestañas y se encontraron ${tiras.length}`)
   })
 
-  test('cada tira tiene `overflow-x-auto` y `scrollbar-none`', () => {
+  test('cada tira tiene `overflow-x-auto` y la clase `tira-scroll`', () => {
+    // ⚠️ `scrollbar-none` (la convención para los otros contenedores horizontales) **no va acá**: con la
+    // barra oculta, una tira sin forma de arrastrarla era justamente el reporte del usuario. `tira-scroll`
+    // pinta una barra fina y, además, la rueda la mueve (`lib/tira-scroll.ts` + el listener de `App.tsx`).
     const faltan: string[] = []
     for (const t of tiras) {
-      if (!/overflow-x-auto/.test(t.linea) || !/scrollbar-none/.test(t.linea)) {
+      if (!/overflow-x-auto/.test(t.linea) || !/tira-scroll/.test(t.linea)) {
         faltan.push(`${t.archivo}:${t.n}`)
       }
+      if (/scrollbar-none/.test(t.linea)) faltan.push(`${t.archivo}:${t.n} — tiene scrollbar-none: la barra queda oculta`)
     }
     assert.deepEqual(
       faltan,
       [],
-      `estas tiras de pestañas no se desplazan horizontalmente (les falta \`overflow-x-auto\` y/o \`scrollbar-none\`):\n  ${faltan.join('\n  ')}`
+      `estas tiras de pestañas no se desplazan horizontalmente (les falta \`overflow-x-auto\` + \`tira-scroll\`):\n  ${faltan.join('\n  ')}`
     )
+  })
+
+  // 📌 **Segundo reporte del usuario**: en *Facturación → Registro SUNAT* la tira de Boletas/Notas ya tenía
+  // `overflow-x-auto` y **seguía sin desplazarse**. Causa: esa tira es **hija de un `flex flex-wrap`**, y un
+  // ítem de flex trae `min-width: auto` ⇒ no se encoge por debajo de su contenido, así que el
+  // `overflow-x-auto` **no tiene nada que recortar** y la tira desborda el contenedor en vez de scrollear.
+  // 🔑 `min-w-0` (con `max-w-full`) es lo que la deja encogerse para que el scroll exista.
+  test('cada tira puede encogerse (`min-w-0`): si es ítem de un `flex`, sin eso no scrollea nunca', () => {
+    const faltan: string[] = []
+    for (const t of tiras) {
+      if (!/min-w-0/.test(t.linea)) faltan.push(`${t.archivo}:${t.n}`)
+    }
+    assert.deepEqual(
+      faltan,
+      [],
+      `tiras sin \`min-w-0\`: como ítem de un \`flex\` su \`min-width\` es \`auto\` y el \`overflow-x-auto\` no recorta nada:\n  ${faltan.join('\n  ')}`
+    )
+  })
+
+  test('📌 Registro SUNAT: la tira de tipos (Boletas, Facturas, NC…) encoge y scrollea', () => {
+    const rep = fuentes.find((f) => f.archivo === 'pages/Reportes.tsx')
+    assert.ok(rep, 'no se encontró `src/pages/Reportes.tsx`')
+    const tira = rep.lineas.find((l) => /bg-muted p-1/.test(l) && /overflow-x-auto/.test(l) && /tira-scroll/.test(l))
+    assert.ok(tira, 'Reportes necesita su tira con `overflow-x-auto` + `tira-scroll`')
+    // Y la tira tiene que convivir con el `flex flex-wrap` que la hospeda sin quedarse sin encoger.
+    assert.match(rep.lineas.join('\n'), /SUNAT_TIPOS\.map/, 'la tira de tipos de comprobante sigue saliendo de `SUNAT_TIPOS`')
   })
 
   test('los botones de la tira no se aplastan ni parten el texto en dos renglones', () => {
@@ -95,8 +125,13 @@ describe('🧭 las tiras de pestañas scrollean horizontalmente', () => {
     }
     assert.match(
       texto,
-      /overflow-x-auto bg-muted p-1 scrollbar-none/,
-      'la tira de Auditoría tiene que scrollear horizontalmente (era el reporte del usuario)'
+      /overflow-x-auto[^"]*tira-scroll/,
+      'la tira de Auditoría tiene que scrollear horizontalmente (era el primer reporte del usuario)'
+    )
+    assert.match(
+      texto,
+      /overflow-x-auto min-w-0 max-w-full/,
+      'sin `min-w-0` la tira no se encoge y el `overflow-x-auto` no recorta nada'
     )
   })
 })

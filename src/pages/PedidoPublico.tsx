@@ -308,7 +308,7 @@ export function PedidoPublico() {
             </div>
             <div>
               <Label className="mb-1 block text-xs">¿Cómo lo querés?</Label>
-              <div className="flex gap-1 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none text-sm">
+              <div className="flex gap-1 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll text-sm">
                 {(
                   [
                     { v: 'recojo', t: 'Recojo en tienda' },

@@ -152,7 +152,7 @@ export function AuditoriaCaja() {
             className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
           />
         </div>
-        <div className="flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
+        <div className="flex gap-1.5 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll">
           {([
             { key: 'todos', label: 'Todos' },
             { key: 'con_diferencia', label: 'Con diferencia' },

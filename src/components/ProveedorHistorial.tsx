@@ -285,7 +285,7 @@ export function ProveedorHistorial({
       )}
 
       {/* Tabs */}
-      <div className="flex gap-1 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none text-xs">
+      <div className="flex gap-1 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll text-xs">
         <button onClick={() => setTab('compras')} className={`min-w-fit flex-1 whitespace-nowrap rounded-lg py-1.5 font-bold cursor-pointer ${tab === 'compras' ? 'bg-background shadow-sm' : 'text-muted-foreground'}`}>
           Compras ({compras.length})
         </button>

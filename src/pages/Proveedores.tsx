@@ -51,7 +51,7 @@ export function Proveedores() {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       {/* Tabs */}
-      <div className="flex gap-1 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none text-xs">
+      <div className="flex gap-1 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll text-xs">
         {([
           ['lista', 'Lista', Truck],
           ['dashboard', 'Dashboard', LayoutDashboard],

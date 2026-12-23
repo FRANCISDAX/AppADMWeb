@@ -100,7 +100,7 @@ export function Analisis() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1.5 overflow-x-auto rounded-xl bg-muted p-1 text-sm scrollbar-none">
+      <div className="flex gap-1.5 overflow-x-auto min-w-0 max-w-full rounded-xl bg-muted p-1 text-sm tira-scroll">
         {tabs.map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)} className={cn('flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 font-bold cursor-pointer', tab === t.id ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
             <t.icon className="h-4 w-4" /> {t.label}

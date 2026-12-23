@@ -142,7 +142,7 @@ export function RotacionInventario() {
     <div className="mx-auto max-w-5xl space-y-4">
       {/* Controles */}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
+        <div className="flex items-center gap-1.5 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll">
           {([
             { d: 7, tip: 'Análisis de los últimos 7 días. Detecta cambios recientes (picos o caídas de la semana).' },
             { d: 15, tip: 'Análisis de los últimos 15 días. Balance entre tendencia reciente y estable.' },
@@ -160,7 +160,7 @@ export function RotacionInventario() {
             </Tooltip>
           ))}
         </div>
-        <div className="flex items-center gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
+        <div className="flex items-center gap-1.5 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll">
           {([
             { key: 'top', label: '🏆 Top 10', icon: Trophy, tip: 'Los 10 productos que más rotan. Son los que más se venden y generan movimiento.' },
             { key: 'bottom', label: '⚠️ Bottom 10', icon: AlertTriangle, tip: 'Los 10 productos que menos rotan. Podrían estar estancados o próximos a vencer.' },

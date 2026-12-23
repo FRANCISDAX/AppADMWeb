@@ -1341,7 +1341,7 @@ export function Inventario() {
 
                 <div>
                   <Label>Tipo de ajuste</Label>
-                  <div className="mt-1 flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
+                  <div className="mt-1 flex gap-1.5 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll">
                     <button onClick={() => setAjusteTipo('salida')} className={cn('min-w-fit flex-1 whitespace-nowrap rounded-lg py-2 text-sm font-bold cursor-pointer', ajusteTipo === 'salida' ? 'bg-red-500 text-white' : 'text-muted-foreground')}>
                       ↓ Salida (merma, daño)
                     </button>

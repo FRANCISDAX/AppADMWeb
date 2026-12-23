@@ -183,7 +183,7 @@ export default function Auditoria() {
       </div>
 
       {/* Actividad (lo que hacen los usuarios) vs Errores (lo que falla) */}
-      <div className="flex gap-1.5 rounded-xl overflow-x-auto bg-muted p-1 scrollbar-none">
+      <div className="flex gap-1.5 rounded-xl overflow-x-auto min-w-0 max-w-full bg-muted p-1 tira-scroll">
         {([{ id: 'actividad', label: 'Actividad', icon: History }, { id: 'errores', label: 'Errores', icon: AlertTriangle }, { id: 'observabilidad', label: 'Observabilidad', icon: Gauge }, { id: 'estado', label: 'Estado', icon: Activity }, { id: 'datos', label: 'Mis Datos', icon: DatabaseBackup }] as const).map((t) => (
           <button
             key={t.id}
