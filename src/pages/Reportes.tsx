@@ -1,4 +1,4 @@
-import { ClipboardList, CloudUpload, Download, FileDown, FileText, HandCoins, Loader2, Printer, Receipt, Send, Share2, Smartphone, Trash2, UserRound, Wallet } from 'lucide-react'
+import { ClipboardList, CloudUpload, Download, FileDown, FileMinus, FilePlus, FileText, HandCoins, Loader2, Printer, Receipt, Send, Share2, Smartphone, Trash2, UserRound, Wallet } from 'lucide-react'
 import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore'
 import * as React from 'react'
 import { Badge } from '@/components/ui/badge'
@@ -599,12 +599,12 @@ export function Reportes() {
     // está aceptada, Enviar solo si no lo está, Pago solo si se puede corregir, XML/CDR solo con permiso.
     const archivosSunat = useAccionesArchivosSunat(d, cfg?.ruc)
     const acciones: AccionMenu[] = [
-      { id: 'pdf', label: 'PDF', icon: <Printer className="h-3.5 w-3.5" />, onClick: () => verPDF(d) },
+      { id: 'pdf', label: 'PDF', icon: <Printer className="h-4 w-4" />, onClick: () => verPDF(d) },
       {
         id: 'a4',
         label: 'A4',
         labelMenu: 'A4 para correo o WhatsApp',
-        icon: a4Id === d.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />,
+        icon: a4Id === d.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />,
         onClick: () => verPDFA4(d),
         disabled: a4Id === d.id,
         title: 'A4 para enviar por correo o WhatsApp',
@@ -615,13 +615,13 @@ export function Reportes() {
     // ⚠️ En la lista de SUNAT **el retiro no se comparte**: no tiene a quién mandársele (es una
     // transferencia gratuita o un retiro de bienes propios). En Notas de Venta siempre está.
     if (!sunat || !esRetiro) {
-      acciones.push({ id: 'compartir', label: 'Enviar', labelMenu: 'Compartir el A4 (WhatsApp, correo)', icon: <Share2 className="h-3.5 w-3.5" />, onClick: () => enviarPDFA4(d), disabled: a4Id === d.id, title: 'Compartir el A4 (WhatsApp, correo)' })
+      acciones.push({ id: 'compartir', label: 'Enviar', labelMenu: 'Compartir el A4 (WhatsApp, correo)', icon: <Share2 className="h-4 w-4" />, onClick: () => enviarPDFA4(d), disabled: a4Id === d.id, title: 'Compartir el A4 (WhatsApp, correo)' })
     }
     if (sunat) {
       if (!esRetiro && (d.tipoDoc === 'BOLETA' || d.tipoDoc === 'FACTURA') && d.sunat?.estado === 'aceptado') {
         acciones.push(
-          { id: 'nc', label: 'NC', labelMenu: 'Nota de Crédito', onClick: () => abrirNota(d, 'NC'), className: 'text-amber-600' },
-          { id: 'nd', label: 'ND', labelMenu: 'Nota de Débito', onClick: () => abrirNota(d, 'ND'), className: 'text-pink-600' },
+          { id: 'nc', label: 'NC', labelMenu: 'Nota de Crédito', icon: <FileMinus className="h-4 w-4" />, onClick: () => abrirNota(d, 'NC'), className: 'text-amber-600' },
+          { id: 'nd', label: 'ND', labelMenu: 'Nota de Débito', icon: <FilePlus className="h-4 w-4" />, onClick: () => abrirNota(d, 'ND'), className: 'text-pink-600' },
         )
       }
       if (d.tipoDoc === 'BOLETA' || d.tipoDoc === 'FACTURA' || esRetiro) {
@@ -631,7 +631,7 @@ export function Reportes() {
           id: 'sunat',
           label: enviando ? 'Enviando…' : listo ? 'Enviado' : 'Enviar',
           labelMenu: enviando ? 'Enviando…' : listo ? 'Enviado a SUNAT' : 'Enviar a SUNAT',
-          icon: enviando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />,
+          icon: enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />,
           onClick: () => enviarDoc(d),
           disabled: enviando || listo,
         })
@@ -643,7 +643,7 @@ export function Reportes() {
           id: 'sunat',
           label: enviando ? 'Enviando…' : listo ? 'Enviado' : 'Enviar',
           labelMenu: enviando ? 'Enviando…' : listo ? 'Enviado a SUNAT' : 'Enviar la nota a SUNAT',
-          icon: enviando ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />,
+          icon: enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />,
           onClick: () => enviarNota(d),
           disabled: enviando || listo,
         })
@@ -651,12 +651,12 @@ export function Reportes() {
       // 🔑 Bajar el XML y el CDR del envío (permiso `descargarXmlSunat`): es lo que pide el contador.
       acciones.push(...archivosSunat)
       if (puedeCorregir(d)) {
-        acciones.push({ id: 'pago', label: 'Pago', labelMenu: 'Corregir el medio de pago', icon: <Wallet className="h-3.5 w-3.5" />, onClick: () => abrirCorregir(d) })
+        acciones.push({ id: 'pago', label: 'Pago', labelMenu: 'Corregir el medio de pago', icon: <Wallet className="h-4 w-4" />, onClick: () => abrirCorregir(d) })
       }
     } else if (d.estado !== 'anulada' && mostrarAcciones) {
-      if (puedeCorregir(d)) acciones.push({ id: 'pago', label: 'Pago', labelMenu: 'Corregir el medio de pago', icon: <Wallet className="h-3.5 w-3.5" />, onClick: () => abrirCorregir(d) })
-      if (puedeEditarCliente(d)) acciones.push({ id: 'cliente', label: 'Cliente', labelMenu: 'Cambiar el cliente', icon: <UserRound className="h-3.5 w-3.5" />, onClick: () => setClienteDoc(d) })
-      if (puedeAnular(d)) acciones.push({ id: 'anular', label: 'Anular', labelMenu: 'Anular el documento', icon: <Trash2 className="h-3.5 w-3.5" />, className: 'text-destructive', onClick: () => abrirAnular(d) })
+      if (puedeCorregir(d)) acciones.push({ id: 'pago', label: 'Pago', labelMenu: 'Corregir el medio de pago', icon: <Wallet className="h-4 w-4" />, onClick: () => abrirCorregir(d) })
+      if (puedeEditarCliente(d)) acciones.push({ id: 'cliente', label: 'Cliente', labelMenu: 'Cambiar el cliente', icon: <UserRound className="h-4 w-4" />, onClick: () => setClienteDoc(d) })
+      if (puedeAnular(d)) acciones.push({ id: 'anular', label: 'Anular', labelMenu: 'Anular el documento', icon: <Trash2 className="h-4 w-4" />, className: 'text-destructive', onClick: () => abrirAnular(d) })
     }
     return (
     <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm hover:bg-muted/40", d.estado === 'anulada' && "opacity-50")}>

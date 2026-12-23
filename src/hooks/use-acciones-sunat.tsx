@@ -49,7 +49,7 @@ export function useAccionesArchivosSunat(doc: DocumentoConArchivos, ruc?: string
       id: `archivo-${a.clase}`,
       label: a.clase === 'cdr' ? 'CDR' : 'XML',
       labelMenu: a.clase === 'cdr' ? 'Descargar CDR' : 'Descargar XML',
-      icon: a.clase === 'cdr' ? <FileCheck2 className="h-3.5 w-3.5" /> : <FileCode2 className="h-3.5 w-3.5" />,
+      icon: a.clase === 'cdr' ? <FileCheck2 className="h-4 w-4" /> : <FileCode2 className="h-4 w-4" />,
       title: descripcionArchivo(a),
       onClick: () => bajar(a),
     }))

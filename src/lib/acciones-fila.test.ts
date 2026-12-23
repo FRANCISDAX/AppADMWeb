@@ -65,4 +65,25 @@ describe('⋯ acciones de una fila de comprobante', () => {
     assert.match(reportes, /useAccionesArchivosSunat\(d, cfg\?\.ruc\)/)
     assert.match(reportes, /acciones\.push\(\.\.\.archivosSunat\)/, 'XML y CDR entran a la lista por el mismo hook')
   })
+
+  // 📌 «El menú sale muy pegado al lado izquierdo y no se notan los íconos» (usuario, después de probarlo):
+  // el panel tenía `p-1` con ítems `px-2 py-1.5` y los íconos medían 14 px.
+  test('el menú tiene aire a los costados y los íconos se ven', () => {
+    assert.match(menu, /className="absolute right-0 z-50 mt-2 w-60[^"]*"/, 'el panel arranca con `p-2` y `w-60`, separado del botón')
+    assert.match(menu, /rounded-lg px-3 py-2 text-left/, 'los ítems llevan `px-3 py-2` (no pegados al borde)')
+    // 🔑 El ícono mide lo mismo que la línea de texto y **hereda el color del ítem**: nada de gris/opacidad.
+    assert.match(menu, /flex h-4 w-4 shrink-0 items-center justify-center">\{a\.icon\}/, 'el ícono va en una caja de 16 px, a color')
+    assert.doesNotMatch(menu, /text-muted-foreground">\{a\.icon\}/, 'el ícono no puede salir apagado')
+  })
+
+  test('TODAS las acciones del menú llevan ícono (si no, se desalinean las etiquetas)', () => {
+    const desde = reportes.indexOf('const acciones: AccionMenu[] = [')
+    const hasta = reportes.indexOf('return (', desde)
+    assert.ok(desde > 0 && hasta > desde, 'no se encontró el bloque de acciones de la fila')
+    const bloque = reportes.slice(desde, hasta)
+    const ids = bloque.match(/\bid: '/g)?.length ?? 0
+    const iconos = bloque.match(/\bicon: /g)?.length ?? 0
+    assert.ok(ids >= 8, `se esperaban al menos 8 acciones y se encontraron ${ids}`)
+    assert.equal(iconos, ids, 'cada acción necesita su `icon` (las de XML/CDR vienen del hook y ya lo traen)')
+  })
 })

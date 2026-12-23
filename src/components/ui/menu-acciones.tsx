@@ -96,7 +96,9 @@ export function MenuAcciones({ acciones, etiqueta = 'Más acciones' }: { accione
       {abierto && (
         <div
           role="menu"
-          className="absolute right-0 z-50 mt-1 w-56 space-y-0.5 rounded-xl border bg-card p-1 shadow-card"
+          // 📌 «El menú sale muy pegado al lado izquierdo y no se notan los íconos» (usuario): más aire
+          // adentro (`p-2` + ítems `px-3 py-2`), un poco más de ancho y el panel separado del botón (`mt-2`).
+          className="absolute right-0 z-50 mt-2 w-60 space-y-0.5 rounded-xl border bg-card p-2 shadow-card"
         >
           {acciones.map((a) => (
             <button
@@ -111,11 +113,13 @@ export function MenuAcciones({ acciones, etiqueta = 'Más acciones' }: { accione
               }}
               // ⚠️ `items-start`: si la etiqueta envuelve, el ícono queda arriba y no centrado.
               className={cn(
-                'flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-semibold transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40',
+                'flex w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40',
                 a.className
               )}
             >
-              <span className="mt-0.5 shrink-0">{a.icon}</span>
+              {/* 🔑 El ícono hereda el COLOR del ítem (nada de gris ni opacidad) y mide lo mismo que la
+                  línea de texto (`h-4` = 16 px): se ve, y todas las etiquetas arrancan alineadas. */}
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center">{a.icon}</span>
               <span className="min-w-0 flex-1">{a.labelMenu ?? a.label}</span>
             </button>
           ))}
